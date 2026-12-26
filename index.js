@@ -46,9 +46,9 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const OTP_TTL_MS = 10 * 60 * 1000;
 
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || [
+  'https://app.netflixplan.us.ci',
   'https://netflixplan.us.ci',
   'https://www.netflixplan.us.ci',
-  'https://app.netflixplan.us.ci',
   'https://misty-recipe-ca6e.sendiriasik147.workers.dev',
   'http://localhost:3000',
   'http://localhost:25571',
@@ -59,6 +59,11 @@ const ALLOWED_ORIGIN_PATTERNS = [
   /\.pages\.dev$/,
   /\.workers\.dev$/,
 ];
+
+const BACKEND_HOSTS = new Set([
+  'index-js-h8ty.onrender.com',
+  ...(() => { try { return [new URL(API_BASE).hostname]; } catch { return []; } })(),
+]);
 
 const DB_FILE = process.env.DB_FILE || path.resolve('./db.json');
 const app = express();
@@ -90,9 +95,13 @@ function isOriginAllowed(origin) {
   if (!origin) return false;
   if (ALLOWED_ORIGINS.includes(origin)) return true;
   try {
-    const host = new URL(origin).hostname;
+    const host = new URL(origin).hostname.toLowerCase();
     return ALLOWED_ORIGIN_PATTERNS.some(rx => rx.test(host));
   } catch { return false; }
+}
+function isBackendHost(hostname) {
+  const h = String(hostname || '').toLowerCase();
+  return BACKEND_HOSTS.has(h);
 }
 
 /* ===== TURNSTILE ===== */
@@ -180,11 +189,18 @@ function makeLimiter(max, windowMs, blockOnExceed = true) {
   };
 }
 
-/* ===== CORS + ORIGIN LOCK ===== */
+/* ===== CORS + ORIGIN LOCK (FIXED) ===== */
 app.use((req, res, next) => {
   const origin = String(req.headers.origin || '');
   const referer = String(req.headers.referer || '');
-  const isApi = req.path.startsWith('/api') || req.path.startsWith('/admin') || req.path.startsWith('/auth') || req.path.startsWith('/history') || req.path.startsWith('/chat') || req.path === '/me';
+  const p = req.path.toLowerCase();
+  const isApi =
+    p.startsWith('/api') || p.startsWith('/admin') || p.startsWith('/auth') ||
+    p.startsWith('/history') || p.startsWith('/chat') || p === '/me';
+
+  const isOauthFlow =
+    p === '/auth/google' || p === '/auth/google/callback' ||
+    p === '/auth/otp/verify' || p === '/auth/otp/request';
 
   if (req.method === 'OPTIONS') {
     if (isOriginAllowed(origin)) {
@@ -198,24 +214,33 @@ app.use((req, res, next) => {
     }
     return res.status(403).end();
   }
+
   if (origin && isOriginAllowed(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
-  } else if (origin && !isOriginAllowed(origin)) {
-    if (isApi) { blockIp(getClientIp(req), `bad origin: ${origin}`); return res.status(403).json({ ok: false, error: 'Akses ditolak.' }); }
+  } else if (origin && origin !== 'null' && !isOriginAllowed(origin) && isApi && !isOauthFlow) {
+    blockIp(getClientIp(req), `bad origin: ${origin}`);
+    return res.status(403).json({ ok: false, error: 'Akses ditolak.' });
   }
-  if (isApi && referer) {
+
+  if (isApi && referer && !isOauthFlow) {
     try {
-      const refHost = new URL(referer).hostname;
-      const ok = ALLOWED_ORIGINS.some(o => { try { return new URL(o).hostname === refHost; } catch { return false; } }) || ALLOWED_ORIGIN_PATTERNS.some(rx => rx.test(refHost));
-      if (!ok) { blockIp(getClientIp(req), `bad referer: ${referer}`); return res.status(403).json({ ok: false, error: 'Akses ditolak.' }); }
+      const refHost = new URL(referer).hostname.toLowerCase();
+      const ok =
+        isBackendHost(refHost) ||
+        ALLOWED_ORIGINS.some(o => { try { return new URL(o).hostname.toLowerCase() === refHost; } catch { return false; } }) ||
+        ALLOWED_ORIGIN_PATTERNS.some(rx => rx.test(refHost));
+      if (!ok) {
+        blockIp(getClientIp(req), `bad referer: ${referer}`);
+        return res.status(403).json({ ok: false, error: 'Akses ditolak.' });
+      }
     } catch {}
   }
   next();
 });
 
-/* ===== ANTI-SCRAPER ===== */
+/* ===== ANTI-SCRAPER (FIXED) ===== */
 const HONEYPOT_PATHS = [
   '/api/key', '/apikey', '/api-key', '/api/keys', '/key', '/keys',
   '/.env', '/env', '/config', '/config.json', '/.git', '/.git/config',
@@ -243,23 +268,41 @@ app.use((req, res, next) => {
     blockIp(ip, `path traversal ${p}`, 2);
     return res.status(400).json({ ok: false, error: 'Bad request.' });
   }
-  const isSensitive = p.startsWith('/api/') || p.startsWith('/admin') || p.startsWith('/auth') || p === '/me' || p === '/history' || p.startsWith('/chat');
-  const isPublicAuth = p === '/auth/google' || p === '/auth/google/callback' || p === '/auth/otp/verify';
+
+  const isSensitive =
+    p.startsWith('/api/') || p.startsWith('/admin') || p.startsWith('/auth') ||
+    p === '/me' || p === '/history' || p.startsWith('/chat');
+
+  const isPublicAuth =
+    p === '/auth/google' || p === '/auth/google/callback' || p === '/auth/otp/verify';
+
   if (isSensitive && !isPublicAuth) {
-    if (!ua || uaLower.length < 10) { blockIp(ip, 'missing/short UA', 1); return res.status(403).json({ ok: false, error: 'Ditolak.' }); }
-    if (SUSPICIOUS_UA.test(ua)) { blockIp(ip, `scraper UA: ${ua.slice(0, 40)}`, 1); return res.status(403).json({ ok: false, error: 'Ditolak.' }); }
-    if (!req.headers['accept-language']) { blockIp(ip, 'missing accept-language', 0); return res.status(403).json({ ok: false, error: 'Ditolak.' }); }
+    if (!ua || uaLower.length < 10) {
+      blockIp(ip, 'missing/short UA', 1);
+      return res.status(403).json({ ok: false, error: 'Ditolak.' });
+    }
+    if (SUSPICIOUS_UA.test(ua)) {
+      blockIp(ip, `scraper UA: ${ua.slice(0, 40)}`, 1);
+      return res.status(403).json({ ok: false, error: 'Ditolak.' });
+    }
+    if (!req.headers['accept-language']) {
+      blockIp(ip, 'missing accept-language', 0);
+      return res.status(403).json({ ok: false, error: 'Ditolak.' });
+    }
   }
-  const host = String(req.headers.host || '');
+
+  const host = String(req.headers.host || '').toLowerCase();
   const viaCF = !!req.headers['cf-connecting-ip'];
   if (isSensitive && !isPublicAuth && host.endsWith('.onrender.com') && !viaCF) {
     blockIp(ip, `direct origin access ${host}`, 2);
     return res.status(403).json({ ok: false, error: 'Ditolak.' });
   }
+
   if (isSensitive && !isPublicAuth && !['GET', 'POST', 'OPTIONS'].includes(method)) {
     blockIp(ip, `weird method ${method}`, 1);
     return res.status(405).json({ ok: false, error: 'Method not allowed.' });
   }
+
   next();
 });
 
