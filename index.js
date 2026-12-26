@@ -37,7 +37,7 @@ const MAIL_ENABLED = !!(GMAIL_USER_CLEAN && GMAIL_APP_PASSWORD_CLEAN);
 
 /* ===== CONFIG ===== */
 const PLANS = ['basic', 'standard', 'premium'];
-const MAX_TOKENS = 1; // FIX: user biasa 1 token per generate
+const MAX_TOKENS = 1;
 const MAX_ACCOUNTS_PER_IP = 2;
 const MAX_ACCOUNTS_PER_DEVICE = 4;
 const GENERATE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
@@ -56,6 +56,7 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || [
 ].join(',')).split(',').map(s => s.trim()).filter(Boolean);
 
 const ALLOWED_ORIGIN_PATTERNS = [/\.pages\.dev$/, /\.workers\.dev$/];
+
 const BACKEND_HOSTS = new Set([
   'index-js-h8ty.onrender.com',
   ...(() => { try { return [new URL(API_BASE).hostname]; } catch { return []; } })(),
@@ -103,17 +104,13 @@ function detectProxy(req) {
 }
 function parseUa(ua) {
   const s = String(ua || '');
-  let model = 'Unknown';
-  let os = 'Unknown';
-  let browser = 'Unknown';
+  let model = 'Unknown', os = 'Unknown', browser = 'Unknown';
   if (/Android/i.test(s)) {
     os = 'Android';
     const m = s.match(/Android\s+([\d.]+)/i); if (m) os += ' ' + m[1];
-    const dm = s.match(/;\s*([^;)]+)\s*Build\//i); if (dm) model = dm[1].trim();
-    else {
-      const dm2 = s.match(/\(([^)]+)\)/);
-      if (dm2) model = dm2[1].split(';').slice(-1)[0].trim();
-    }
+    const dm = s.match(/;\s*([^;)]+)\s*Build\//i);
+    if (dm) model = dm[1].trim();
+    else { const dm2 = s.match(/\(([^)]+)\)/); if (dm2) model = dm2[1].split(';').slice(-1)[0].trim(); }
   } else if (/iPhone|iPad|iPod/i.test(s)) {
     os = /iPad/i.test(s) ? 'iPadOS' : 'iOS';
     const m = s.match(/OS\s+([\d_]+)/i); if (m) os += ' ' + m[1].replace(/_/g, '.');
@@ -132,6 +129,18 @@ function parseUa(ua) {
   else if (/Firefox\//i.test(s)) browser = 'Firefox';
   else if (/Safari\//i.test(s) && !/Chrome/i.test(s)) browser = 'Safari';
   return { model, os, browser };
+}
+function isOriginAllowed(origin) {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
+  try {
+    const host = new URL(origin).hostname.toLowerCase();
+    return ALLOWED_ORIGIN_PATTERNS.some(rx => rx.test(host));
+  } catch { return false; }
+}
+function isBackendHost(hostname) {
+  const h = String(hostname || '').toLowerCase();
+  return BACKEND_HOSTS.has(h);
 }
 
 /* ===== TURNSTILE ===== */
@@ -224,7 +233,7 @@ app.use((req, res, next) => {
   const origin = String(req.headers.origin || '');
   const referer = String(req.headers.referer || '');
   const p = req.path.toLowerCase();
-  const isApi = p.startsWith('/api') || p.startsWith('/admin') || p.startsWith('/auth') || p.startsWith('/history') || p.startsWith('/chat') || p === '/me';
+  const isApi = p.startsWith('/api') || p.startsWith('/admin') || p.startsWith('/auth') || p.startsWith('/history') || p.startsWith('/chat') || p === '/me' || p.startsWith('/activity');
   const isOauthFlow = p === '/auth/google' || p === '/auth/google/callback' || p === '/auth/otp/verify' || p === '/auth/otp/request';
 
   if (req.method === 'OPTIONS') {
@@ -288,7 +297,7 @@ app.use((req, res, next) => {
     return res.status(400).json({ ok: false, error: 'Bad request.' });
   }
 
-  const isSensitive = p.startsWith('/api/') || p.startsWith('/admin') || p.startsWith('/auth') || p === '/me' || p === '/history' || p.startsWith('/chat');
+  const isSensitive = p.startsWith('/api/') || p.startsWith('/admin') || p.startsWith('/auth') || p === '/me' || p === '/history' || p.startsWith('/chat') || p.startsWith('/activity');
   const isPublicAuth = p === '/auth/google' || p === '/auth/google/callback' || p === '/auth/otp/verify';
 
   if (isSensitive && !isPublicAuth) {
@@ -344,24 +353,15 @@ function verifyPass(p, stored) {
   return stored === hashPassLegacy(p);
 }
 
-/* ===== USER DEFAULT & MIGRASI ===== */
+/* ===== USER SHAPE + ADMIN ===== */
 function ensureUserShape(u) {
   let changed = false;
-  if (typeof u.allowedPlans === 'undefined' || !Array.isArray(u.allowedPlans)) {
-    u.allowedPlans = u.isAdmin ? ['basic', 'standard', 'premium'] : ['basic'];
-    changed = true;
-  }
-  if (typeof u.plan !== 'string' || !u.plan) {
-    u.plan = u.isAdmin ? 'all' : 'basic';
-    changed = true;
-  }
+  if (typeof u.plan !== 'string' || !u.plan) { u.plan = u.isAdmin ? 'all' : 'basic'; changed = true; }
+  if (!Array.isArray(u.allowedPlans)) { u.allowedPlans = u.isAdmin ? ['basic','standard','premium'] : ['basic']; changed = true; }
   if (typeof u.regAt !== 'number') { u.regAt = u.createdAt || Date.now(); changed = true; }
   if (typeof u.regIp !== 'string') { u.regIp = ''; changed = true; }
   if (typeof u.regProxy !== 'string') { u.regProxy = ''; changed = true; }
-  if (!u.regUa || typeof u.regUa !== 'object') {
-    u.regUa = parseUa(u.regUaRaw || '');
-    changed = true;
-  }
+  if (!u.regUa || typeof u.regUa !== 'object') { u.regUa = parseUa(u.regUaRaw || ''); changed = true; }
   if (typeof u.deleted !== 'boolean') { u.deleted = false; changed = true; }
   if (!Array.isArray(u.activity)) { u.activity = []; changed = true; }
   return changed;
@@ -380,13 +380,13 @@ function ensureAdmin() {
       regIp: 'server', regProxy: '', regUa: { model: 'Server', os: 'Server', browser: 'Server' }, regDevice: 'server',
       banUntil: 0, lastGenerateAt: 0, generateCount: 0, isAdmin: true,
       email: null, emailVerified: false, googleSub: null,
-      plan: 'all', allowedPlans: ['basic', 'standard', 'premium'], activity: [], deleted: false,
+      plan: 'all', allowedPlans: ['basic','standard','premium'], activity: [], deleted: false,
     };
     db.users.push(admin); changed = true;
   } else {
     if (!admin.pass?.startsWith('scrypt$') || !verifyPass(ADMIN_PASS, admin.pass)) { admin.pass = hashPassStrong(ADMIN_PASS); changed = true; }
-    admin.isAdmin = true; admin.banUntil = 0;
-    admin.plan = 'all'; admin.allowedPlans = ['basic', 'standard', 'premium']; admin.deleted = false;
+    admin.isAdmin = true; admin.banUntil = 0; admin.deleted = false;
+    admin.plan = 'all'; admin.allowedPlans = ['basic','standard','premium'];
   }
   if (changed) saveDb();
 }
@@ -400,7 +400,6 @@ function deviceFingerprint(req) {
   return crypto.createHash('sha1').update([ua, lang, enc, plat].join('|')).digest('hex');
 }
 
-/* ===== ACTIVITY LOG ===== */
 function logActivity(user, action, detail = '') {
   if (!user) return;
   if (!Array.isArray(user.activity)) user.activity = [];
@@ -575,7 +574,6 @@ app.post('/auth/register', authLimiter, async (req, res) => {
   const uaParsed = parseUa(req.headers['user-agent'] || '');
   const device = deviceFingerprint(req);
 
-  // 1 IP maks 2 akun (kecuali admin)
   if (uname !== ADMIN_USER) {
     const ipAccounts = db.users.filter((u) => u.regIp === ip && !u.deleted).length;
     if (ipAccounts >= MAX_ACCOUNTS_PER_IP) {
@@ -744,7 +742,6 @@ app.get('/api/netflix/tokens', tokenLimiter, async (req, res) => {
   const plan = String(req.query.plan || '').toLowerCase();
   if (!PLANS.includes(plan)) return res.status(400).json({ ok: false, error: 'plan tidak valid' });
 
-  // Cek akses plan user
   const allowed = Array.isArray(au.user.allowedPlans) && au.user.allowedPlans.length ? au.user.allowedPlans : (au.user.isAdmin ? PLANS : ['basic']);
   if (!au.user.isAdmin && !allowed.includes(plan)) {
     return res.status(403).json({ ok: false, error: `Plan ${plan} tidak tersedia untuk akun kamu. Plan aktif: ${allowed.join(', ')}.` });
@@ -753,7 +750,7 @@ app.get('/api/netflix/tokens', tokenLimiter, async (req, res) => {
   const q = quotaInfo(au.user);
   if (!au.user.isAdmin && !q.canGenerate) return res.status(429).json({ ok: false, error: 'Kuota generate 1x per bulan sudah habis.', quota: q });
 
-  const count = MAX_TOKENS; // selalu 1 token
+  const count = MAX_TOKENS;
   try {
     const items = await fetchMany(plan, count);
     if (!au.user.isAdmin) { au.user.lastGenerateAt = Date.now(); au.user.generateCount = (au.user.generateCount || 0) + 1; }
@@ -765,16 +762,13 @@ app.get('/api/netflix/tokens', tokenLimiter, async (req, res) => {
   } catch (e) { console.log('[upstream error]', e.message); res.status(502).json({ ok: false, error: 'Gagal mengambil token. Coba lagi.' }); }
 });
 
-/* ---------- HISTORY ---------- */
+/* ---------- HISTORY / ACTIVITY ---------- */
 app.get('/history', (req, res) => {
   const au = authUser(req);
   if (!au) return res.status(401).json({ ok: false, error: 'belum login' });
-  const items = db.history.filter((h) => h.username === au.user.username).slice().reverse().slice(0, 200)
-    .map((h) => ({ ts: h.ts, plan: h.plan, count: h.count, ip: h.ip, kind: h.kind || 'generate', tokens: h.tokens || [] }));
+  const items = db.history.filter((h) => h.username === au.user.username).slice().reverse().slice(0, 200).map((h) => ({ ts: h.ts, plan: h.plan, count: h.count, ip: h.ip, kind: h.kind || 'generate', tokens: h.tokens || [] }));
   res.json({ ok: true, count: items.length, items });
 });
-
-/* ---------- ACTIVITY ---------- */
 app.get('/activity', (req, res) => {
   const au = authUser(req);
   if (!au) return res.status(401).json({ ok: false, error: 'belum login' });
@@ -810,25 +804,16 @@ app.post('/chat', chatLimiter, (req, res) => {
 app.get('/admin/users', adminLimiter, (req, res) => {
   if (!isAdmin(req)) { blockIp(getClientIp(req), 'unauth /admin/users', 1); return res.status(403).json({ ok: false, error: 'khusus admin' }); }
   const users = db.users.filter((u) => !u.deleted).map((u) => ({
-    username: u.username,
-    createdAt: u.createdAt,
-    regAt: u.regAt || u.createdAt,
-    regIp: u.regIp || '-',
-    regProxy: u.regProxy || '',
-    regUa: u.regUa || parseUa(u.regUaRaw || ''),
-    banUntil: u.banUntil,
-    banned: userBanned(u),
-    lastGenerateAt: u.lastGenerateAt,
-    generateCount: u.generateCount,
-    isAdmin: u.isAdmin && u.username === ADMIN_USER,
+    username: u.username, createdAt: u.createdAt, regAt: u.regAt || u.createdAt,
+    regIp: u.regIp || '-', regProxy: u.regProxy || '', regUa: u.regUa || parseUa(u.regUaRaw || ''),
+    banUntil: u.banUntil, banned: userBanned(u), lastGenerateAt: u.lastGenerateAt,
+    generateCount: u.generateCount, isAdmin: u.isAdmin && u.username === ADMIN_USER,
     plan: u.plan || (u.isAdmin ? 'all' : 'basic'),
     allowedPlans: u.allowedPlans || (u.isAdmin ? PLANS : ['basic']),
-    email: u.email || null,
-    activityCount: Array.isArray(u.activity) ? u.activity.length : 0,
+    email: u.email || null, activityCount: Array.isArray(u.activity) ? u.activity.length : 0,
   }));
   res.json({ ok: true, count: users.length, users });
 });
-
 app.get('/admin/user/:username', adminLimiter, (req, res) => {
   if (!isAdmin(req)) { blockIp(getClientIp(req), 'unauth /admin/user', 1); return res.status(403).json({ ok: false, error: 'khusus admin' }); }
   const uname = String(req.params.username || '').trim().toLowerCase();
@@ -838,17 +823,10 @@ app.get('/admin/user/:username', adminLimiter, (req, res) => {
   res.json({
     ok: true,
     user: {
-      username: u.username,
-      createdAt: u.createdAt,
-      regAt: u.regAt || u.createdAt,
-      regIp: u.regIp || '-',
-      regProxy: u.regProxy || '',
-      regUa: u.regUa || parseUa(u.regUaRaw || ''),
-      banned: userBanned(u),
-      banUntil: u.banUntil,
-      generateCount: u.generateCount || 0,
-      lastGenerateAt: u.lastGenerateAt || 0,
-      isAdmin: u.isAdmin && u.username === ADMIN_USER,
+      username: u.username, createdAt: u.createdAt, regAt: u.regAt || u.createdAt,
+      regIp: u.regIp || '-', regProxy: u.regProxy || '', regUa: u.regUa || parseUa(u.regUaRaw || ''),
+      banned: userBanned(u), banUntil: u.banUntil, generateCount: u.generateCount || 0,
+      lastGenerateAt: u.lastGenerateAt || 0, isAdmin: u.isAdmin && u.username === ADMIN_USER,
       plan: u.plan || (u.isAdmin ? 'all' : 'basic'),
       allowedPlans: u.allowedPlans || (u.isAdmin ? PLANS : ['basic']),
       email: u.email || null,
@@ -857,8 +835,6 @@ app.get('/admin/user/:username', adminLimiter, (req, res) => {
     history,
   });
 });
-
-/* Edit plan user: body { plan: 'basic'|'standard'|'premium'|'all' } */
 app.post('/admin/user/:username/plan', adminLimiter, (req, res) => {
   if (!isAdmin(req)) { blockIp(getClientIp(req), 'unauth /admin/plan', 1); return res.status(403).json({ ok: false, error: 'khusus admin' }); }
   const uname = String(req.params.username || '').trim().toLowerCase();
@@ -867,21 +843,18 @@ app.post('/admin/user/:username/plan', adminLimiter, (req, res) => {
   if (!u) return res.status(404).json({ ok: false, error: 'user tidak ada' });
   if (u.username === ADMIN_USER) return res.status(400).json({ ok: false, error: 'admin selalu punya semua plan' });
 
-  let allowed = [];
-  let planLabel = plan;
-  if (plan === 'all') { allowed = ['basic', 'standard', 'premium']; planLabel = 'all'; }
+  let allowed = [], planLabel = plan;
+  if (plan === 'all') { allowed = ['basic','standard','premium']; planLabel = 'all'; }
   else if (plan === 'basic') { allowed = ['basic']; planLabel = 'basic'; }
-  else if (plan === 'standard') { allowed = ['basic', 'standard']; planLabel = 'standard'; }
-  else if (plan === 'premium') { allowed = ['basic', 'standard', 'premium']; planLabel = 'premium'; }
+  else if (plan === 'standard') { allowed = ['basic','standard']; planLabel = 'standard'; }
+  else if (plan === 'premium') { allowed = ['basic','standard','premium']; planLabel = 'premium'; }
   else return res.status(400).json({ ok: false, error: 'plan harus basic|standard|premium|all' });
 
-  u.plan = planLabel;
-  u.allowedPlans = allowed;
+  u.plan = planLabel; u.allowedPlans = allowed;
   logActivity(u, 'plan-changed', `oleh admin → ${planLabel} (${allowed.join(', ')})`);
   saveDb();
   res.json({ ok: true, username: u.username, plan: u.plan, allowedPlans: u.allowedPlans });
 });
-
 app.post('/admin/ban', adminLimiter, (req, res) => {
   if (!isAdmin(req)) { blockIp(getClientIp(req), 'unauth /admin/ban', 1); return res.status(403).json({ ok: false, error: 'khusus admin' }); }
   const uname = String(req.body?.username || '').trim().toLowerCase();
@@ -910,8 +883,7 @@ app.post('/admin/delete', adminLimiter, (req, res) => {
   if (uname === ADMIN_USER) return res.status(400).json({ ok: false, error: 'admin tidak bisa dihapus' });
   const u = db.users.find((x) => x.username === uname && !x.deleted);
   if (!u) return res.status(404).json({ ok: false, error: 'user tidak ada' });
-  u.deleted = true;
-  u.banUntil = 0;
+  u.deleted = true; u.banUntil = 0;
   for (const [tok, s] of Object.entries(db.sessions)) {
     const un = typeof s === 'string' ? s : s.username;
     if (un === uname) delete db.sessions[tok];
