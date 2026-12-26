@@ -37,11 +37,9 @@ const MAIL_ENABLED = !!(GMAIL_USER_CLEAN && GMAIL_APP_PASSWORD_CLEAN);
 
 /* ===== CONFIG ===== */
 const PLANS = ['basic', 'standard', 'premium'];
-const PLAN_RANK = { basic: 1, standard: 2, premium: 3 };
-const MAX_TOKENS_ADMIN = 10;
-const MAX_TOKENS_USER = 1;
+const MAX_TOKENS = 1; // FIX: user biasa 1 token per generate
 const MAX_ACCOUNTS_PER_IP = 2;
-const MAX_ACCOUNTS_PER_DEVICE = 2;
+const MAX_ACCOUNTS_PER_DEVICE = 4;
 const GENERATE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 const CHAT_COOLDOWN_MS = 10 * 1000;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -58,7 +56,6 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || [
 ].join(',')).split(',').map(s => s.trim()).filter(Boolean);
 
 const ALLOWED_ORIGIN_PATTERNS = [/\.pages\.dev$/, /\.workers\.dev$/];
-
 const BACKEND_HOSTS = new Set([
   'index-js-h8ty.onrender.com',
   ...(() => { try { return [new URL(API_BASE).hostname]; } catch { return []; } })(),
@@ -95,58 +92,59 @@ function getClientIp(req) {
   let ip = xff ? String(xff).split(',')[0].trim() : (req.ip || req.socket.remoteAddress || '');
   return (ip.replace(/^::ffff:/, '') || 'unknown');
 }
-function isOriginAllowed(origin) {
-  if (!origin) return false;
-  if (ALLOWED_ORIGINS.includes(origin)) return true;
-  try { const host = new URL(origin).hostname.toLowerCase(); return ALLOWED_ORIGIN_PATTERNS.some(rx => rx.test(host)); } catch { return false; }
+function detectProxy(req) {
+  const headers = req.headers;
+  const flags = [];
+  if (headers['via']) flags.push('via');
+  if (headers['forwarded']) flags.push('forwarded');
+  if (headers['x-proxy-id'] || headers['proxy-connection']) flags.push('proxy-header');
+  if (headers['cf-connecting-ip'] && String(headers['x-forwarded-for'] || '').split(',').length > 2) flags.push('multi-xff');
+  return flags.join(', ') || '';
 }
-function isBackendHost(hostname) { return BACKEND_HOSTS.has(String(hostname || '').toLowerCase()); }
-
-function parseDeviceInfo(ua = '', platform = '') {
-  const s = String(ua);
-  let model = 'Unknown Device';
-  let brand = '';
-  if (/iPhone/i.test(s)) { brand = 'Apple'; model = s.match(/iPhone OS [\d_]+/i)?.[0]?.replace(/_/g, '.') || 'iPhone'; }
-  else if (/iPad/i.test(s)) { brand = 'Apple'; model = 'iPad'; }
-  else if (/Android/i.test(s)) {
-    brand = s.match(/;\s*([^;)]+)\s+Build\//i)?.[1]?.trim() || s.match(/Android\s*[\d.]+;\s*([^;)]+)/i)?.[1]?.trim() || 'Android';
-    model = `${brand} (Android)`;
-  } else if (/Windows/i.test(s)) { brand = 'Windows'; model = 'Windows PC'; }
-  else if (/Macintosh|Mac OS X/i.test(s)) { brand = 'Mac'; model = 'macOS'; }
-  else if (/Linux/i.test(s)) { brand = 'Linux'; model = 'Linux'; }
-  const browser = /Edg\//i.test(s) ? 'Edge' : /Chrome\//i.test(s) ? 'Chrome' : /Firefox\//i.test(s) ? 'Firefox' : /Safari\//i.test(s) ? 'Safari' : 'Browser';
-  return { model, brand, browser, platform: platform || 'Unknown' };
-}
-async function lookupIpInfo(ip) {
-  if (!ip || ip === 'unknown' || ip === '127.0.0.1' || ip.startsWith('10.') || ip.startsWith('192.168.') || ip.startsWith('172.')) {
-    return { ip, vpn: false, country: 'Local', isp: 'Local Network' };
-  }
-  try {
-    const r = await fetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,country,regionName,city,isp,org,proxy,hosting,query`, { signal: AbortSignal.timeout(3500) });
-    const j = await r.json();
-    if (j.status === 'success') {
-      return {
-        ip: j.query || ip,
-        vpn: !!(j.proxy || j.hosting),
-        proxy: !!j.proxy,
-        hosting: !!j.hosting,
-        country: j.country || '-',
-        region: j.regionName || '-',
-        city: j.city || '-',
-        isp: j.isp || j.org || '-',
-      };
+function parseUa(ua) {
+  const s = String(ua || '');
+  let model = 'Unknown';
+  let os = 'Unknown';
+  let browser = 'Unknown';
+  if (/Android/i.test(s)) {
+    os = 'Android';
+    const m = s.match(/Android\s+([\d.]+)/i); if (m) os += ' ' + m[1];
+    const dm = s.match(/;\s*([^;)]+)\s*Build\//i); if (dm) model = dm[1].trim();
+    else {
+      const dm2 = s.match(/\(([^)]+)\)/);
+      if (dm2) model = dm2[1].split(';').slice(-1)[0].trim();
     }
-  } catch {}
-  return { ip, vpn: false, country: '-', isp: '-' };
+  } else if (/iPhone|iPad|iPod/i.test(s)) {
+    os = /iPad/i.test(s) ? 'iPadOS' : 'iOS';
+    const m = s.match(/OS\s+([\d_]+)/i); if (m) os += ' ' + m[1].replace(/_/g, '.');
+    model = /iPad/i.test(s) ? 'iPad' : (/iPod/i.test(s) ? 'iPod' : 'iPhone');
+  } else if (/Windows/i.test(s)) {
+    os = 'Windows';
+    if (/Windows NT 10\.0/i.test(s)) os = 'Windows 10/11';
+    else if (/Windows NT 6\.3/i.test(s)) os = 'Windows 8.1';
+    else if (/Windows NT 6\.1/i.test(s)) os = 'Windows 7';
+  } else if (/Mac OS X/i.test(s)) {
+    os = 'macOS';
+    const m = s.match(/Mac OS X ([\d_]+)/i); if (m) os += ' ' + m[1].replace(/_/g, '.');
+  } else if (/Linux/i.test(s)) os = 'Linux';
+  if (/Edg\//i.test(s)) browser = 'Edge';
+  else if (/Chrome\//i.test(s) && !/Chromium/i.test(s)) browser = 'Chrome';
+  else if (/Firefox\//i.test(s)) browser = 'Firefox';
+  else if (/Safari\//i.test(s) && !/Chrome/i.test(s)) browser = 'Safari';
+  return { model, os, browser };
 }
 
 /* ===== TURNSTILE ===== */
 async function verifyTurnstile(req, token, expectedAction) {
-  if (typeof token !== 'string' || token.length === 0 || token.length > 2048) return { ok: false, error: 'Verifikasi captcha wajib.' };
+  if (typeof token !== 'string' || token.length === 0 || token.length > 2048) {
+    return { ok: false, error: 'Verifikasi captcha wajib.' };
+  }
   if (!TURNSTILE_SECRET) return { ok: true };
   try {
     const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(10_000),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      signal: AbortSignal.timeout(10_000),
       body: new URLSearchParams({ secret: TURNSTILE_SECRET, response: token, remoteip: getClientIp(req) }),
     });
     if (!r.ok) return { ok: false, error: 'Verifikasi captcha gagal.' };
@@ -157,28 +155,49 @@ async function verifyTurnstile(req, token, expectedAction) {
     const isLocal = host === 'localhost' || host === '127.0.0.1';
     if (!isLocal && !TURNSTILE_HOSTNAMES.has(host)) return { ok: false, error: 'Verifikasi captcha gagal.' };
     return { ok: true };
-  } catch { return { ok: false, error: 'Verifikasi captcha error.' }; }
+  } catch {
+    return { ok: false, error: 'Verifikasi captcha error.' };
+  }
 }
 
 /* ===== ANTI-DDOS / ANTI-BOT ===== */
 const WINDOW_MS = 60 * 1000;
-const hits = new Map(), blocked = new Map();
+const hits = new Map();
+const blocked = new Map();
+const offenders = [];
 const BLOCK_STEPS = [15 * 60 * 1000, 60 * 60 * 1000, 6 * 60 * 60 * 1000, 24 * 60 * 60 * 1000, 7 * 24 * 60 * 60 * 1000];
-function recordOffense(ip, reason) { console.log(`[OFFENSE] ${ip} → ${reason}`); }
+
+function recordOffense(ip, reason) {
+  offenders.push({ ts: Date.now(), ip, reason });
+  if (offenders.length > 2000) offenders.shift();
+  console.log(`[OFFENSE] ${ip} → ${reason}`);
+}
 function blockIp(ip, reason, immediateLevel = null) {
   const prev = blocked.get(ip);
   const level = immediateLevel !== null ? immediateLevel : (prev ? Math.min((prev.level || 0) + 1, BLOCK_STEPS.length - 1) : 0);
-  blocked.set(ip, { until: Date.now() + BLOCK_STEPS[level], level, reason });
+  const until = Date.now() + BLOCK_STEPS[level];
+  blocked.set(ip, { until, level, reason });
   recordOffense(ip, `BLOCK L${level}: ${reason}`);
 }
-function isBlocked(ip) { const b = blocked.get(ip); if (!b) return false; if (Date.now() >= b.until) { blocked.delete(ip); return false; } return true; }
+function isBlocked(ip) {
+  const b = blocked.get(ip);
+  if (!b) return false;
+  if (Date.now() >= b.until) { blocked.delete(ip); return false; }
+  return true;
+}
 function globalGuard(req, res, next) {
   const ip = getClientIp(req);
   if (isBlocked(ip)) return res.status(403).json({ ok: false, error: 'Akses ditolak.' });
   const now = Date.now();
-  let arr = hits.get(ip) || []; arr = arr.filter(t => now - t < WINDOW_MS); arr.push(now); hits.set(ip, arr);
-  if (hits.size > 10000) for (const [k, v] of hits) if (v.every(t => now - t > WINDOW_MS)) hits.delete(k);
-  if (arr.length > 120) { blockIp(ip, 'global rate limit'); return res.status(429).json({ ok: false, error: 'Terlalu banyak request.' }); }
+  let arr = hits.get(ip) || [];
+  arr = arr.filter((t) => now - t < WINDOW_MS);
+  arr.push(now);
+  hits.set(ip, arr);
+  if (hits.size > 10000) for (const [k, v] of hits) if (v.every((t) => now - t > WINDOW_MS)) hits.delete(k);
+  if (arr.length > 120) {
+    blockIp(ip, 'global rate limit (>120 req/min)');
+    return res.status(429).json({ ok: false, error: 'Terlalu banyak request.' });
+  }
   next();
 }
 function makeLimiter(max, windowMs, blockOnExceed = true) {
@@ -187,8 +206,11 @@ function makeLimiter(max, windowMs, blockOnExceed = true) {
     const ip = getClientIp(req);
     if (isBlocked(ip)) return res.status(403).json({ ok: false, error: 'Akses ditolak.' });
     const now = Date.now();
-    let arr = store.get(ip) || []; arr = arr.filter(t => now - t < windowMs); arr.push(now); store.set(ip, arr);
-    if (store.size > 10000) for (const [k, v] of store) if (v.every(t => now - t > windowMs)) store.delete(k);
+    let arr = store.get(ip) || [];
+    arr = arr.filter((t) => now - t < windowMs);
+    arr.push(now);
+    store.set(ip, arr);
+    if (store.size > 10000) for (const [k, v] of store) if (v.every((t) => now - t > windowMs)) store.delete(k);
     if (arr.length > max) {
       if (blockOnExceed) blockIp(ip, `rate limit ${req.method} ${req.path}`);
       return res.status(429).json({ ok: false, error: 'Terlalu banyak request.' });
@@ -199,21 +221,25 @@ function makeLimiter(max, windowMs, blockOnExceed = true) {
 
 /* ===== CORS + ORIGIN LOCK ===== */
 app.use((req, res, next) => {
-  const origin = String(req.headers.origin || ''), referer = String(req.headers.referer || '');
+  const origin = String(req.headers.origin || '');
+  const referer = String(req.headers.referer || '');
   const p = req.path.toLowerCase();
   const isApi = p.startsWith('/api') || p.startsWith('/admin') || p.startsWith('/auth') || p.startsWith('/history') || p.startsWith('/chat') || p === '/me';
   const isOauthFlow = p === '/auth/google' || p === '/auth/google/callback' || p === '/auth/otp/verify' || p === '/auth/otp/request';
+
   if (req.method === 'OPTIONS') {
     if (isOriginAllowed(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Credentials', 'true');
-      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,x-admin-token');
+      res.setHeader('Access-Control-Max-Age', '600');
       return res.status(204).end();
     }
     return res.status(403).end();
   }
+
   if (origin && isOriginAllowed(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
@@ -222,6 +248,7 @@ app.use((req, res, next) => {
     blockIp(getClientIp(req), `bad origin: ${origin}`);
     return res.status(403).json({ ok: false, error: 'Akses ditolak.' });
   }
+
   if (isApi && referer && !isOauthFlow) {
     try {
       const refHost = new URL(referer).hostname.toLowerCase();
@@ -233,24 +260,54 @@ app.use((req, res, next) => {
 });
 
 /* ===== ANTI-SCRAPER ===== */
-const HONEYPOT_PATHS = ['/api/key','/apikey','/api-key','/api/keys','/key','/keys','/.env','/env','/config','/config.json','/.git','/source','/src','/backend','/server.js','/index.js','/admin/token','/admin/key','/api/admin','/api/source','/api/tools/netflix-token','/nf-api-key','/internal','/api/internal','/api/config','/api/env','/backup','/db.json','/database.json','/dump','/export','/api/export','/api/debug','/debug','/metrics','/status'];
-const SUSPICIOUS_UA = /curl|wget|python|scrapy|bot|spider|headless|phantom|selenium|axios|postman|insomnia|go-http|java\/|libwww|httpclient|okhttp|node-fetch|undici|httpx|aiohttp|requests/i;
+const HONEYPOT_PATHS = [
+  '/api/key', '/apikey', '/api-key', '/api/keys', '/key', '/keys',
+  '/.env', '/env', '/config', '/config.json', '/.git', '/.git/config',
+  '/source', '/src', '/backend', '/server.js', '/index.js',
+  '/admin/token', '/admin/key', '/api/admin', '/api/source',
+  '/api/tools/netflix-token', '/nf-api-key', '/internal',
+  '/api/internal', '/api/config', '/api/env', '/backup',
+  '/db.json', '/database.json', '/dump', '/export',
+  '/api/export', '/api/debug', '/debug', '/metrics', '/status',
+];
+const SUSPICIOUS_UA = /curl|wget|python|scrapy|bot|spider|headless|phantom|selenium|axios|postman|insomnia|go-http|java\/|libwww|httpclient|okhttp|node-fetch|undici|httpx|aiohttp|fetch\/|requests/i;
 
 app.use((req, res, next) => {
-  const ip = getClientIp(req), p = req.path.toLowerCase(), ua = String(req.headers['user-agent'] || ''), uaLower = ua.toLowerCase(), method = req.method;
-  if (HONEYPOT_PATHS.some(h => p === h || p.startsWith(h + '/'))) { blockIp(ip, `honeypot ${p}`, BLOCK_STEPS.length - 1); return res.status(403).json({ ok: false, error: 'Ditolak.' }); }
-  if (p.includes('..') || p.includes('%2e%2e') || p.includes('%00') || p.includes('\0')) { blockIp(ip, `path traversal ${p}`, 2); return res.status(400).json({ ok: false, error: 'Bad request.' }); }
+  const ip = getClientIp(req);
+  const p = req.path.toLowerCase();
+  const ua = String(req.headers['user-agent'] || '');
+  const uaLower = ua.toLowerCase();
+  const method = req.method;
+
+  if (HONEYPOT_PATHS.some((h) => p === h || p.startsWith(h + '/'))) {
+    blockIp(ip, `honeypot ${p}`, BLOCK_STEPS.length - 1);
+    return res.status(403).json({ ok: false, error: 'Ditolak.' });
+  }
+  if (p.includes('..') || p.includes('%2e%2e') || p.includes('%00') || p.includes('\0')) {
+    blockIp(ip, `path traversal ${p}`, 2);
+    return res.status(400).json({ ok: false, error: 'Bad request.' });
+  }
+
   const isSensitive = p.startsWith('/api/') || p.startsWith('/admin') || p.startsWith('/auth') || p === '/me' || p === '/history' || p.startsWith('/chat');
-  const isPublicAuth = p === '/auth/google' || p === '/auth/google/callback' || p === '/auth/otp/verify' || p === '/debug/mail-test';
+  const isPublicAuth = p === '/auth/google' || p === '/auth/google/callback' || p === '/auth/otp/verify';
+
   if (isSensitive && !isPublicAuth) {
     if (!ua || uaLower.length < 10) { blockIp(ip, 'missing/short UA', 1); return res.status(403).json({ ok: false, error: 'Ditolak.' }); }
     if (SUSPICIOUS_UA.test(ua)) { blockIp(ip, `scraper UA: ${ua.slice(0, 40)}`, 1); return res.status(403).json({ ok: false, error: 'Ditolak.' }); }
     if (!req.headers['accept-language']) { blockIp(ip, 'missing accept-language', 0); return res.status(403).json({ ok: false, error: 'Ditolak.' }); }
   }
+
   const host = String(req.headers.host || '').toLowerCase();
   const viaCF = !!req.headers['cf-connecting-ip'];
-  if (isSensitive && !isPublicAuth && host.endsWith('.onrender.com') && !viaCF) { blockIp(ip, `direct origin access ${host}`, 2); return res.status(403).json({ ok: false, error: 'Ditolak.' }); }
-  if (isSensitive && !isPublicAuth && !['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'].includes(method)) { blockIp(ip, `weird method ${method}`, 1); return res.status(405).json({ ok: false, error: 'Method not allowed.' }); }
+  if (isSensitive && !isPublicAuth && host.endsWith('.onrender.com') && !viaCF) {
+    blockIp(ip, `direct origin access ${host}`, 2);
+    return res.status(403).json({ ok: false, error: 'Ditolak.' });
+  }
+
+  if (isSensitive && !isPublicAuth && !['GET', 'POST', 'OPTIONS'].includes(method)) {
+    blockIp(ip, `weird method ${method}`, 1);
+    return res.status(405).json({ ok: false, error: 'Method not allowed.' });
+  }
   next();
 });
 
@@ -287,30 +344,49 @@ function verifyPass(p, stored) {
   return stored === hashPassLegacy(p);
 }
 
-/* ===== ADMIN TUNGGAL & NORMALISASI PLAN ===== */
-function allowedPlansFor(user) {
-  if (user.username === ADMIN_USER || user.isAdmin) return ['basic', 'standard', 'premium'];
-  const p = String(user.plan || 'basic').toLowerCase();
-  if (p === 'all') return ['basic', 'standard', 'premium'];
-  if (p === 'premium') return ['basic', 'standard', 'premium'];
-  if (p === 'standard') return ['basic', 'standard'];
-  return ['basic'];
+/* ===== USER DEFAULT & MIGRASI ===== */
+function ensureUserShape(u) {
+  let changed = false;
+  if (typeof u.allowedPlans === 'undefined' || !Array.isArray(u.allowedPlans)) {
+    u.allowedPlans = u.isAdmin ? ['basic', 'standard', 'premium'] : ['basic'];
+    changed = true;
+  }
+  if (typeof u.plan !== 'string' || !u.plan) {
+    u.plan = u.isAdmin ? 'all' : 'basic';
+    changed = true;
+  }
+  if (typeof u.regAt !== 'number') { u.regAt = u.createdAt || Date.now(); changed = true; }
+  if (typeof u.regIp !== 'string') { u.regIp = ''; changed = true; }
+  if (typeof u.regProxy !== 'string') { u.regProxy = ''; changed = true; }
+  if (!u.regUa || typeof u.regUa !== 'object') {
+    u.regUa = parseUa(u.regUaRaw || '');
+    changed = true;
+  }
+  if (typeof u.deleted !== 'boolean') { u.deleted = false; changed = true; }
+  if (!Array.isArray(u.activity)) { u.activity = []; changed = true; }
+  return changed;
 }
 function ensureAdmin() {
   let changed = false;
   for (const u of db.users) {
+    if (ensureUserShape(u)) changed = true;
     if (u.username !== ADMIN_USER && u.isAdmin) { u.isAdmin = false; changed = true; }
     if (u.username === ADMIN_USER && !u.isAdmin) { u.isAdmin = true; changed = true; }
-    if (!u.plan) { u.plan = u.username === ADMIN_USER ? 'all' : 'basic'; changed = true; }
-    if (!Array.isArray(u.activity)) { u.activity = []; changed = true; }
   }
-  let admin = db.users.find(u => u.username === ADMIN_USER);
+  let admin = db.users.find((u) => u.username === ADMIN_USER);
   if (!admin) {
-    admin = { username: ADMIN_USER, pass: hashPassStrong(ADMIN_PASS), createdAt: Date.now(), regIp: 'server', regDevice: 'server', banUntil: 0, lastGenerateAt: 0, generateCount: 0, isAdmin: true, plan: 'all', email: null, emailVerified: false, googleSub: null, activity: [] };
+    admin = {
+      username: ADMIN_USER, pass: hashPassStrong(ADMIN_PASS), createdAt: Date.now(), regAt: Date.now(),
+      regIp: 'server', regProxy: '', regUa: { model: 'Server', os: 'Server', browser: 'Server' }, regDevice: 'server',
+      banUntil: 0, lastGenerateAt: 0, generateCount: 0, isAdmin: true,
+      email: null, emailVerified: false, googleSub: null,
+      plan: 'all', allowedPlans: ['basic', 'standard', 'premium'], activity: [], deleted: false,
+    };
     db.users.push(admin); changed = true;
   } else {
     if (!admin.pass?.startsWith('scrypt$') || !verifyPass(ADMIN_PASS, admin.pass)) { admin.pass = hashPassStrong(ADMIN_PASS); changed = true; }
-    admin.isAdmin = true; admin.banUntil = 0; admin.plan = 'all';
+    admin.isAdmin = true; admin.banUntil = 0;
+    admin.plan = 'all'; admin.allowedPlans = ['basic', 'standard', 'premium']; admin.deleted = false;
   }
   if (changed) saveDb();
 }
@@ -323,10 +399,14 @@ function deviceFingerprint(req) {
   const plat = String(req.headers['sec-ch-ua-platform'] || '');
   return crypto.createHash('sha1').update([ua, lang, enc, plat].join('|')).digest('hex');
 }
-function pushActivity(user, type, meta = {}) {
+
+/* ===== ACTIVITY LOG ===== */
+function logActivity(user, action, detail = '') {
+  if (!user) return;
   if (!Array.isArray(user.activity)) user.activity = [];
-  user.activity.push({ ts: Date.now(), type, ...meta });
-  if (user.activity.length > 200) user.activity = user.activity.slice(-200);
+  user.activity.push({ ts: Date.now(), action, detail: String(detail || '') });
+  if (user.activity.length > 300) user.activity = user.activity.slice(-300);
+  saveDb();
 }
 
 /* ===== SESSION ===== */
@@ -344,7 +424,7 @@ function authUser(req) {
   const username = typeof s === 'string' ? s : s.username;
   const expiresAt = typeof s === 'string' ? 0 : s.expiresAt;
   if (expiresAt && Date.now() > expiresAt) { delete db.sessions[token]; saveDb(); return null; }
-  const user = db.users.find(u => u.username === username);
+  const user = db.users.find((u) => u.username === username && !u.deleted);
   if (!user) return null;
   return { user, token };
 }
@@ -354,7 +434,8 @@ function isAdmin(req) {
   const auth = String(req.headers.authorization || '');
   if (auth === 'Bearer ' + ADMIN_TOKEN) return true;
   const au = authUser(req);
-  return !!(au && au.user.username === ADMIN_USER && au.user.isAdmin);
+  if (au && au.user.username === ADMIN_USER && au.user.isAdmin) return true;
+  return false;
 }
 function userBanned(user) {
   if (!user.banUntil) return false;
@@ -365,19 +446,15 @@ function quotaInfo(user) {
   const now = Date.now();
   const nextAt = user.lastGenerateAt ? user.lastGenerateAt + GENERATE_COOLDOWN_MS : 0;
   const canGenerate = !user.lastGenerateAt || now >= nextAt;
-  const isAdminU = user.username === ADMIN_USER || user.isAdmin;
-  return {
-    limit: 1, used: user.generateCount || 0,
-    lastGenerateAt: user.lastGenerateAt || 0,
-    nextAt: canGenerate ? 0 : nextAt, canGenerate, windowDays: 30,
-    perGenerate: isAdminU ? MAX_TOKENS_ADMIN : MAX_TOKENS_USER,
-    plan: user.plan || (isAdminU ? 'all' : 'basic'),
-    plans: allowedPlansFor(user),
-  };
+  return { limit: 1, used: user.generateCount || 0, lastGenerateAt: user.lastGenerateAt || 0, nextAt: canGenerate ? 0 : nextAt, canGenerate, windowDays: 30 };
 }
 
 /* ===== UPSTREAM ===== */
-function extractToken(url) { if (!url) return ''; const m = String(url).match(/nftoken=([^&]+)/i); return m ? decodeURIComponent(m[1]) : ''; }
+function extractToken(url) {
+  if (!url) return '';
+  const m = String(url).match(/nftoken=([^&]+)/i);
+  return m ? decodeURIComponent(m[1]) : '';
+}
 function normalizeOne(raw, plan) {
   const d = raw?.data || raw || {};
   const url = d?.url || d?.link?.pc || '';
@@ -393,7 +470,7 @@ async function callOne(plan) {
   return normalizeOne(parsed, plan);
 }
 async function fetchMany(plan, count) {
-  const n = Math.max(1, Math.min(Number(count) || 1, MAX_TOKENS_ADMIN));
+  const n = Math.max(1, Math.min(Number(count) || 1, MAX_TOKENS));
   const results = await Promise.all(Array.from({ length: n }, () => callOne(plan).catch(() => null)));
   const ok = [], seen = new Set();
   for (const r of results) { if (!r || !r.url) continue; const k = r.token || r.url; if (seen.has(k)) continue; seen.add(k); ok.push(r); }
@@ -405,13 +482,20 @@ async function sendOtpMail(email, verifyUrl) {
   if (!mailer) return { ok: false, error: 'Mail belum dikonfigurasi.' };
   try {
     const info = await mailer.sendMail({
-      from: `"Netflix Stream" <${GMAIL_USER_CLEAN}>`, to: email,
+      from: `"Netflix Stream" <${GMAIL_USER_CLEAN}>`,
+      to: email,
       subject: 'Verifikasi akun — Netflix Stream',
       text: `Halo,\n\nKlik link berikut untuk verifikasi/login (berlaku 10 menit, sekali pakai):\n${verifyUrl}\n\nKalau bukan kamu yang minta, abaikan email ini.`,
-      html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111"><h2>Netflix Stream</h2><p>Klik tombol di bawah untuk verifikasi/login. Link berlaku <b>10 menit</b>, sekali pakai.</p><p><a href="${verifyUrl}" target="_blank" rel="noopener" style="display:inline-block;background:#e50914;color:#fff;padding:12px 20px;text-decoration:none;font-weight:bold;border-radius:4px">Verifikasi Sekarang</a></p><p style="font-size:12px;color:#555">${verifyUrl}</p></div>`,
+      html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">
+        <h2 style="margin:0 0 8px">Netflix Stream</h2>
+        <p>Klik tombol di bawah untuk verifikasi/login. Link berlaku <b>10 menit</b> dan <b>sekali pakai</b>.</p>
+        <p><a href="${verifyUrl}" target="_blank" rel="noopener" style="display:inline-block;background:#e50914;color:#fff;padding:12px 20px;text-decoration:none;font-weight:bold;border-radius:4px">Verifikasi Sekarang</a></p>
+        <p style="font-size:12px;color:#555">Atau buka: <br>${verifyUrl}</p>
+        <p style="font-size:12px;color:#555">Kalau bukan kamu yang minta, abaikan email ini.</p>
+      </div>`,
     });
     console.log(`[mail sent] to=${email} id=${info.messageId}`);
-    return { ok: true, messageId: info.messageId };
+    return { ok: true };
   } catch (e) {
     console.log('[mail error]', e.message, e.code || '');
     return { ok: false, error: e.message || 'Gagal kirim email verifikasi.' };
@@ -419,7 +503,8 @@ async function sendOtpMail(email, verifyUrl) {
 }
 function makeOtpToken(email, purpose) {
   const token = crypto.randomBytes(32).toString('hex');
-  db.otps[token] = { email: String(email).toLowerCase(), purpose, expiresAt: Date.now() + OTP_TTL_MS, used: false, createdAt: Date.now() };
+  const expiresAt = Date.now() + OTP_TTL_MS;
+  db.otps[token] = { email: String(email).toLowerCase(), purpose, expiresAt, used: false, createdAt: Date.now() };
   for (const [k, v] of Object.entries(db.otps)) if (v.expiresAt < Date.now()) delete db.otps[k];
   saveDb();
   return token;
@@ -455,15 +540,25 @@ async function fetchGoogleUser(accessToken) {
 app.get('/', (_req, res) => res.json({ ok: true }));
 app.get('/health', (_req, res) => res.json({ ok: true, google: GOOGLE_ENABLED, mail: MAIL_ENABLED }));
 
+app.get('/debug/mail-test', async (req, res) => {
+  if (!isAdmin(req)) return res.status(403).json({ ok: false, error: 'khusus admin' });
+  if (!mailer) return res.json({ ok: false, mail: false, error: 'Mailer belum aktif' });
+  try {
+    await mailer.verify();
+    const info = await mailer.sendMail({ from: `"Netflix Stream" <${GMAIL_USER_CLEAN}>`, to: GMAIL_USER_CLEAN, subject: 'SMTP Test — Netflix Stream', text: 'SMTP berhasil 🎉' });
+    res.json({ ok: true, messageId: info.messageId, accepted: info.accepted });
+  } catch (e) { res.status(502).json({ ok: false, error: e.message }); }
+});
+
 app.use(globalGuard);
 
-const authLimiter = makeLimiter(12, 10 * 60 * 1000, true);
-const tokenLimiter = makeLimiter(20, 60 * 1000, true);
-const chatLimiter = makeLimiter(30, 60 * 1000, false);
-const adminLimiter = makeLimiter(80, 60 * 1000, true);
-const otpLimiter = makeLimiter(6, 10 * 60 * 1000, true);
+const authLimiter = makeLimiter(10, 10 * 60 * 1000, true);
+const tokenLimiter = makeLimiter(15, 60 * 1000, true);
+const chatLimiter = makeLimiter(25, 60 * 1000, false);
+const adminLimiter = makeLimiter(50, 60 * 1000, true);
+const otpLimiter = makeLimiter(5, 10 * 60 * 1000, true);
 
-/* ---------- REGISTER (TIDAK AUTO LOGIN) ---------- */
+/* ---------- REGISTER ---------- */
 app.post('/auth/register', authLimiter, async (req, res) => {
   const { username, password, turnstileToken } = req.body || {};
   const ts = await verifyTurnstile(req, turnstileToken, 'register');
@@ -473,31 +568,35 @@ app.post('/auth/register', authLimiter, async (req, res) => {
   if (!/^[a-z0-9_]{3,20}$/.test(uname)) return res.status(400).json({ ok: false, error: 'username 3-20 huruf/angka/_' });
   if (String(password).length < 4) return res.status(400).json({ ok: false, error: 'password minimal 4 karakter' });
   if (RESERVED_NAMES.has(uname)) return res.status(403).json({ ok: false, error: 'username ini dilindungi.' });
-  if (db.users.find(u => u.username === uname)) return res.status(409).json({ ok: false, error: 'username sudah dipakai' });
+  if (db.users.find((u) => u.username === uname && !u.deleted)) return res.status(409).json({ ok: false, error: 'username sudah dipakai' });
 
   const ip = getClientIp(req);
+  const proxy = detectProxy(req);
+  const uaParsed = parseUa(req.headers['user-agent'] || '');
   const device = deviceFingerprint(req);
-  const ipAccounts = db.users.filter(u => u.regIp === ip).length;
-  const ipInfo = await lookupIpInfo(ip);
-  if (ipAccounts >= MAX_ACCOUNTS_PER_IP) {
-    return res.status(429).json({ ok: false, error: `Batas maksimal ${MAX_ACCOUNTS_PER_IP} akun per IP tercapai. IP: ${ip}${ipInfo.vpn ? ' (VPN/Proxy terdeteksi)' : ''}`, ip, ipInfo });
-  }
-  const deviceAccounts = db.users.filter(u => u.regDevice === device).length;
-  if (deviceAccounts >= MAX_ACCOUNTS_PER_DEVICE) {
-    return res.status(429).json({ ok: false, error: `Batas maksimal ${MAX_ACCOUNTS_PER_DEVICE} akun per perangkat tercapai.`, ip, ipInfo });
+
+  // 1 IP maks 2 akun (kecuali admin)
+  if (uname !== ADMIN_USER) {
+    const ipAccounts = db.users.filter((u) => u.regIp === ip && !u.deleted).length;
+    if (ipAccounts >= MAX_ACCOUNTS_PER_IP) {
+      recordOffense(ip, `register limit IP (${ipAccounts})`);
+      return res.status(429).json({ ok: false, error: `Batas maksimal ${MAX_ACCOUNTS_PER_IP} akun per IP sudah tercapai. IP ${ip} terdeteksi.` });
+    }
+    const deviceAccounts = db.users.filter((u) => u.regDevice === device && !u.deleted).length;
+    if (deviceAccounts >= MAX_ACCOUNTS_PER_DEVICE) return res.status(429).json({ ok: false, error: `Batas maksimal ${MAX_ACCOUNTS_PER_DEVICE} akun per perangkat.` });
   }
 
-  const devInfo = parseDeviceInfo(req.headers['user-agent'], req.headers['sec-ch-ua-platform']);
   const user = {
-    username: uname, pass: hashPassStrong(password), createdAt: Date.now(),
-    regIp: ip, regIpInfo: ipInfo, regDevice: device, deviceInfo: devInfo,
-    banUntil: 0, lastGenerateAt: 0, generateCount: 0, isAdmin: false,
-    plan: 'basic', email: null, emailVerified: false, googleSub: null, activity: [],
+    username: uname, pass: hashPassStrong(password), createdAt: Date.now(), regAt: Date.now(),
+    regIp: ip, regProxy: proxy, regUa: uaParsed, regUaRaw: String(req.headers['user-agent'] || '').slice(0, 300),
+    regDevice: device, banUntil: 0, lastGenerateAt: 0, generateCount: 0,
+    isAdmin: false, email: null, emailVerified: false, googleSub: null,
+    plan: 'basic', allowedPlans: ['basic'], activity: [], deleted: false,
   };
-  pushActivity(user, 'register', { ip, vpn: ipInfo.vpn, device: `${devInfo.brand} ${devInfo.model}` });
   db.users.push(user);
+  logActivity(user, 'register', `IP ${ip}${proxy ? ' | proxy: ' + proxy : ''}`);
   saveDb();
-  res.json({ ok: true, registered: true, message: 'Pendaftaran berhasil. Silakan login.', ip, ipInfo, user: { username: user.username, createdAt: user.createdAt, isAdmin: false, plan: user.plan } });
+  res.json({ ok: true, registered: true, message: 'Pendaftaran berhasil. Silakan login.', user: { username: user.username, createdAt: user.createdAt, isAdmin: false, plan: user.plan, allowedPlans: user.allowedPlans } });
 });
 
 /* ---------- LOGIN ---------- */
@@ -507,16 +606,14 @@ app.post('/auth/login', authLimiter, async (req, res) => {
   if (!ts.ok) { recordOffense(getClientIp(req), 'turnstile fail login'); return res.status(403).json({ ok: false, error: ts.error }); }
   if (!username || !password) return res.status(400).json({ ok: false, error: 'username & password wajib' });
   const uname = String(username).trim().toLowerCase();
-  const user = db.users.find(u => u.username === uname);
+  const user = db.users.find((u) => u.username === uname && !u.deleted);
   if (!user || !verifyPass(password, user.pass)) { recordOffense(getClientIp(req), `failed login: ${uname}`); return res.status(401).json({ ok: false, error: 'username atau password salah' }); }
   if (userBanned(user)) return res.status(403).json({ ok: false, error: 'akun dibanned', banUntil: user.banUntil });
   if (user.pass && !user.pass.startsWith('scrypt$')) user.pass = hashPassStrong(password);
-  const ip = getClientIp(req);
-  const ipInfo = await lookupIpInfo(ip);
-  pushActivity(user, 'login', { ip, vpn: ipInfo.vpn });
   const token = createSession(uname);
+  logActivity(user, 'login', `IP ${getClientIp(req)}${detectProxy(req) ? ' | proxy: ' + detectProxy(req) : ''}`);
   saveDb();
-  res.json({ ok: true, user: { username: user.username, createdAt: user.createdAt, isAdmin: user.isAdmin, plan: user.plan }, token, quota: quotaInfo(user), ip, ipInfo });
+  res.json({ ok: true, user: { username: user.username, createdAt: user.createdAt, isAdmin: user.isAdmin, plan: user.plan, allowedPlans: user.allowedPlans }, token, quota: quotaInfo(user) });
 });
 
 /* ---------- LOGIN VIA GOOGLE ---------- */
@@ -541,21 +638,30 @@ app.get('/auth/google/callback', async (req, res) => {
     const g = await fetchGoogleUser(accessToken);
     const email = String(g.email || '').toLowerCase();
     if (!email) throw new Error('email kosong');
-    const ip = getClientIp(req);
-    const ipInfo = await lookupIpInfo(ip);
-    const devInfo = parseDeviceInfo(req.headers['user-agent'], req.headers['sec-ch-ua-platform']);
-    let user = db.users.find(u => (u.googleSub && u.googleSub === g.sub) || (u.email && u.email === email));
+    let user = db.users.find((u) => !u.deleted && ((u.googleSub && u.googleSub === g.sub) || (u.email && u.email === email)));
     if (!user) {
+      const ip = getClientIp(req);
+      const proxy = detectProxy(req);
+      const ipAccounts = db.users.filter((u) => u.regIp === ip && !u.deleted).length;
+      if (ipAccounts >= MAX_ACCOUNTS_PER_IP) return res.redirect(FRONTEND_URL + '/?google=iplimit');
       let base = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 16) || 'user';
       if (base.length < 3) base = base + '_g';
       let uname = base, i = 1;
-      while (db.users.find(u => u.username === uname) || RESERVED_NAMES.has(uname)) { uname = base.slice(0, 14) + '_' + i++; }
-      user = { username: uname, pass: null, createdAt: Date.now(), regIp: ip, regIpInfo: ipInfo, regDevice: deviceFingerprint(req), deviceInfo: devInfo, banUntil: 0, lastGenerateAt: 0, generateCount: 0, isAdmin: false, plan: 'basic', email, emailVerified: true, googleSub: g.sub || null, activity: [] };
+      while (db.users.find((u) => u.username === uname && !u.deleted) || RESERVED_NAMES.has(uname)) { uname = base.slice(0, 14) + '_' + i++; }
+      user = {
+        username: uname, pass: null, createdAt: Date.now(), regAt: Date.now(),
+        regIp: ip, regProxy: proxy, regUa: parseUa(req.headers['user-agent'] || ''), regUaRaw: String(req.headers['user-agent'] || '').slice(0, 300),
+        regDevice: deviceFingerprint(req), banUntil: 0, lastGenerateAt: 0, generateCount: 0,
+        isAdmin: false, email, emailVerified: true, googleSub: g.sub || null,
+        plan: 'basic', allowedPlans: ['basic'], activity: [], deleted: false,
+      };
       db.users.push(user);
-      pushActivity(user, 'register-google', { ip, vpn: ipInfo.vpn });
+      logActivity(user, 'register-google', `IP ${ip}${proxy ? ' | proxy: ' + proxy : ''}`);
     } else {
-      user.email = email; user.emailVerified = true; if (g.sub) user.googleSub = g.sub;
-      pushActivity(user, 'login-google', { ip, vpn: ipInfo.vpn });
+      user.email = email;
+      user.emailVerified = true;
+      if (g.sub) user.googleSub = g.sub;
+      logActivity(user, 'login-google', `IP ${getClientIp(req)}`);
     }
     saveDb();
     if (userBanned(user)) return res.redirect(FRONTEND_URL + '/?google=banned');
@@ -563,12 +669,7 @@ app.get('/auth/google/callback', async (req, res) => {
     const otpToken = makeOtpToken(email, 'login-google');
     const verifyUrl = `${API_BASE.replace(/\/+$/, '')}/auth/otp/verify?token=${encodeURIComponent(otpToken)}`;
     const sent = await sendOtpMail(email, verifyUrl);
-    if (!sent.ok) {
-      console.log('[mail fail fallback] langsung login karena email gagal:', sent.error);
-      const sessionToken = createSession(user.username);
-      delete db.otps[otpToken]; saveDb();
-      return res.redirect(`${FRONTEND_URL}/?otp=ok&token=${encodeURIComponent(sessionToken)}&username=${encodeURIComponent(user.username)}&isAdmin=${user.isAdmin ? '1' : '0'}`);
-    }
+    if (!sent.ok) return res.redirect(FRONTEND_URL + '/?google=mailfail');
     return res.redirect(FRONTEND_URL + '/?google=otp-sent');
   } catch (e) {
     console.log('[google callback error]', e.message);
@@ -582,12 +683,14 @@ app.get('/auth/otp/verify', (req, res) => {
   const rec = db.otps[token];
   if (!rec || rec.used || rec.expiresAt < Date.now()) return res.redirect(FRONTEND_URL + '/?otp=invalid');
   rec.used = true;
-  const user = db.users.find(u => u.email && u.email === rec.email);
+  const email = rec.email;
+  const user = db.users.find((u) => u.email && u.email === email && !u.deleted);
   if (!user) { delete db.otps[token]; saveDb(); return res.redirect(FRONTEND_URL + '/?otp=invalid'); }
   if (userBanned(user)) { delete db.otps[token]; saveDb(); return res.redirect(FRONTEND_URL + '/?otp=banned'); }
-  pushActivity(user, 'login-otp', { ip: getClientIp(req) });
   const sessionToken = createSession(user.username);
-  delete db.otps[token]; saveDb();
+  delete db.otps[token];
+  logActivity(user, 'login-otp', `IP ${getClientIp(req)}`);
+  saveDb();
   return res.redirect(`${FRONTEND_URL}/?otp=ok&token=${encodeURIComponent(sessionToken)}&username=${encodeURIComponent(user.username)}&isAdmin=${user.isAdmin ? '1' : '0'}`);
 });
 
@@ -596,21 +699,22 @@ app.post('/auth/otp/verify', otpLimiter, (req, res) => {
   const rec = db.otps[token];
   if (!rec || rec.used || rec.expiresAt < Date.now()) return res.status(400).json({ ok: false, error: 'Link verifikasi tidak valid atau kedaluwarsa.' });
   rec.used = true;
-  const user = db.users.find(u => u.email && u.email === rec.email);
+  const user = db.users.find((u) => u.email && u.email === rec.email && !u.deleted);
   if (!user) { delete db.otps[token]; saveDb(); return res.status(400).json({ ok: false, error: 'Link tidak valid.' }); }
   if (userBanned(user)) { delete db.otps[token]; saveDb(); return res.status(403).json({ ok: false, error: 'akun dibanned', banUntil: user.banUntil }); }
-  pushActivity(user, 'login-otp', { ip: getClientIp(req) });
   const sessionToken = createSession(user.username);
-  delete db.otps[token]; saveDb();
-  res.json({ ok: true, token: sessionToken, user: { username: user.username, createdAt: user.createdAt, isAdmin: user.isAdmin, plan: user.plan }, quota: quotaInfo(user) });
+  delete db.otps[token];
+  logActivity(user, 'login-otp', `IP ${getClientIp(req)}`);
+  saveDb();
+  res.json({ ok: true, token: sessionToken, user: { username: user.username, createdAt: user.createdAt, isAdmin: user.isAdmin, plan: user.plan, allowedPlans: user.allowedPlans }, quota: quotaInfo(user) });
 });
 
 app.post('/auth/otp/request', otpLimiter, async (req, res) => {
   if (!MAIL_ENABLED) return res.status(503).json({ ok: false, error: 'Kirim OTP belum dikonfigurasi.' });
   const email = String(req.body?.email || '').trim().toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ ok: false, error: 'email tidak valid' });
-  const user = db.users.find(u => u.email && u.email === email);
-  if (!user) return res.status(404).json({ ok: false, error: 'email belum terdaftar.' });
+  const user = db.users.find((u) => u.email && u.email === email && !u.deleted);
+  if (!user) return res.status(404).json({ ok: false, error: 'email belum terdaftar. Login via Google dulu.' });
   if (userBanned(user)) return res.status(403).json({ ok: false, error: 'akun dibanned', banUntil: user.banUntil });
   const otpToken = makeOtpToken(email, 'login-link');
   const verifyUrl = `${API_BASE.replace(/\/+$/, '')}/auth/otp/verify?token=${encodeURIComponent(otpToken)}`;
@@ -620,21 +724,15 @@ app.post('/auth/otp/request', otpLimiter, async (req, res) => {
 });
 
 /* ---------- ME / LOGOUT ---------- */
-app.get('/me', async (req, res) => {
+app.get('/me', (req, res) => {
   const au = authUser(req);
   if (!au) return res.status(401).json({ ok: false, error: 'belum login' });
   if (userBanned(au.user)) return res.status(403).json({ ok: false, error: 'akun dibanned', banUntil: au.user.banUntil });
-  const ip = getClientIp(req);
-  const ipInfo = await lookupIpInfo(ip);
-  res.json({
-    ok: true,
-    user: { username: au.user.username, createdAt: au.user.createdAt, isAdmin: au.user.isAdmin, plan: au.user.plan || 'basic', email: au.user.email || null, deviceInfo: au.user.deviceInfo || null },
-    quota: quotaInfo(au.user), ip, ipInfo,
-  });
+  res.json({ ok: true, user: { username: au.user.username, createdAt: au.user.createdAt, isAdmin: au.user.isAdmin, email: au.user.email || null, plan: au.user.plan, allowedPlans: au.user.allowedPlans }, quota: quotaInfo(au.user) });
 });
 app.post('/auth/logout', (req, res) => {
   const au = authUser(req);
-  if (au) { delete db.sessions[au.token]; saveDb(); }
+  if (au) { delete db.sessions[au.token]; saveDb(); logActivity(au.user, 'logout', ''); }
   res.json({ ok: true });
 });
 
@@ -646,41 +744,47 @@ app.get('/api/netflix/tokens', tokenLimiter, async (req, res) => {
   const plan = String(req.query.plan || '').toLowerCase();
   if (!PLANS.includes(plan)) return res.status(400).json({ ok: false, error: 'plan tidak valid' });
 
-  const allowed = allowedPlansFor(au.user);
-  if (!allowed.includes(plan)) {
-    return res.status(403).json({ ok: false, error: `Plan "${plan}" belum diizinkan untuk akun kamu. Plan aktif: ${(au.user.plan || 'basic').toUpperCase()}. Hubungi admin untuk upgrade.`, allowed });
+  // Cek akses plan user
+  const allowed = Array.isArray(au.user.allowedPlans) && au.user.allowedPlans.length ? au.user.allowedPlans : (au.user.isAdmin ? PLANS : ['basic']);
+  if (!au.user.isAdmin && !allowed.includes(plan)) {
+    return res.status(403).json({ ok: false, error: `Plan ${plan} tidak tersedia untuk akun kamu. Plan aktif: ${allowed.join(', ')}.` });
   }
 
   const q = quotaInfo(au.user);
   if (!au.user.isAdmin && !q.canGenerate) return res.status(429).json({ ok: false, error: 'Kuota generate 1x per bulan sudah habis.', quota: q });
 
-  const isAdm = au.user.username === ADMIN_USER || au.user.isAdmin;
-  const requestedCount = Number(req.query.count || (isAdm ? 5 : 1));
-  const count = Math.max(1, Math.min(requestedCount, isAdm ? MAX_TOKENS_ADMIN : MAX_TOKENS_USER));
-
+  const count = MAX_TOKENS; // selalu 1 token
   try {
     const items = await fetchMany(plan, count);
-    if (!isAdm) { au.user.lastGenerateAt = Date.now(); au.user.generateCount = (au.user.generateCount || 0) + 1; }
+    if (!au.user.isAdmin) { au.user.lastGenerateAt = Date.now(); au.user.generateCount = (au.user.generateCount || 0) + 1; }
     const ip = getClientIp(req);
-    pushActivity(au.user, 'generate', { plan, count: items.length, ip });
-    db.history.push({ ts: Date.now(), username: au.user.username, plan, count: items.length, ip, device: deviceFingerprint(req), tokens: items.map(t => t.url), kind: 'generate' });
+    db.history.push({ ts: Date.now(), username: au.user.username, plan, count: items.length, ip, proxy: detectProxy(req), device: deviceFingerprint(req), tokens: items.map((t) => t.url), kind: 'generate' });
+    logActivity(au.user, 'generate', `plan=${plan} · ${items.length} token · IP ${ip}`);
     saveDb();
-    res.json({ ok: true, plan, count: items.length, items, quota: quotaInfo(au.user) });
+    res.json({ ok: true, plan, count: items.length, items, quota: quotaInfo(au.user), allowedPlans: allowed });
   } catch (e) { console.log('[upstream error]', e.message); res.status(502).json({ ok: false, error: 'Gagal mengambil token. Coba lagi.' }); }
 });
 
-/* ---------- HISTORY & ACTIVITY USER ---------- */
+/* ---------- HISTORY ---------- */
 app.get('/history', (req, res) => {
   const au = authUser(req);
   if (!au) return res.status(401).json({ ok: false, error: 'belum login' });
-  const items = db.history.filter(h => h.username === au.user.username).slice().reverse().slice(0, 200)
-    .map(h => ({ ts: h.ts, plan: h.plan, count: h.count, ip: h.ip, kind: h.kind || 'generate', tokens: h.tokens || [] }));
-  res.json({ ok: true, count: items.length, items, activity: (au.user.activity || []).slice().reverse().slice(0, 100), user: { username: au.user.username, plan: au.user.plan || 'basic', createdAt: au.user.createdAt, regIp: au.user.regIp, regIpInfo: au.user.regIpInfo || null, deviceInfo: au.user.deviceInfo || null } });
+  const items = db.history.filter((h) => h.username === au.user.username).slice().reverse().slice(0, 200)
+    .map((h) => ({ ts: h.ts, plan: h.plan, count: h.count, ip: h.ip, kind: h.kind || 'generate', tokens: h.tokens || [] }));
+  res.json({ ok: true, count: items.length, items });
+});
+
+/* ---------- ACTIVITY ---------- */
+app.get('/activity', (req, res) => {
+  const au = authUser(req);
+  if (!au) return res.status(401).json({ ok: false, error: 'belum login' });
+  const items = Array.isArray(au.user.activity) ? au.user.activity.slice().reverse().slice(0, 200) : [];
+  res.json({ ok: true, count: items.length, items });
 });
 
 /* ---------- CHAT ---------- */
 app.get('/chat', chatLimiter, (_req, res) => {
-  const items = db.chat.slice(-200).map(m => ({ id: m.id, username: m.username, role: m.role || 'user', text: m.text, ts: m.ts, replyTo: m.replyTo || null, replyPreview: m.replyPreview || null }));
+  const items = db.chat.slice(-200).map((m) => ({ id: m.id, username: m.username, role: m.role || 'user', text: m.text, ts: m.ts, replyTo: m.replyTo || null, replyPreview: m.replyPreview || null }));
   res.json({ ok: true, cooldownMs: CHAT_COOLDOWN_MS, items });
 });
 app.post('/chat', chatLimiter, (req, res) => {
@@ -690,155 +794,149 @@ app.post('/chat', chatLimiter, (req, res) => {
   const text = String(req.body?.text || '').replace(/[\u0000-\u001F\u007F]/g, '').trim();
   if (!text) return res.status(400).json({ ok: false, error: 'pesan kosong' });
   if (text.length > 500) return res.status(400).json({ ok: false, error: 'maks 500 karakter' });
-  const last = [...db.chat].reverse().find(m => m.username === au.user.username);
+  const last = [...db.chat].reverse().find((m) => m.username === au.user.username);
   if (last && Date.now() - last.ts < CHAT_COOLDOWN_MS) return res.status(429).json({ ok: false, error: 'Cooldown chat 10 detik.', waitMs: CHAT_COOLDOWN_MS - (Date.now() - last.ts) });
   const replyTo = req.body?.replyTo ? String(req.body.replyTo).slice(0, 32) : null;
   const replyPreview = req.body?.replyPreview ? String(req.body.replyPreview).slice(0, 120) : null;
   const msg = { id: crypto.randomBytes(6).toString('hex'), username: au.user.username, role: au.user.isAdmin ? 'owner' : 'user', text, ts: Date.now(), replyTo, replyPreview };
   db.chat.push(msg);
   if (db.chat.length > 500) db.chat = db.chat.slice(-500);
+  logActivity(au.user, 'chat', text.slice(0, 60));
   saveDb();
   res.json({ ok: true, item: msg, cooldownMs: CHAT_COOLDOWN_MS });
 });
 
-/* ---------- ADMIN (BARU & BERSIH) ---------- */
+/* ---------- ADMIN ---------- */
 app.get('/admin/users', adminLimiter, (req, res) => {
   if (!isAdmin(req)) { blockIp(getClientIp(req), 'unauth /admin/users', 1); return res.status(403).json({ ok: false, error: 'khusus admin' }); }
-  const users = db.users.map(u => ({
+  const users = db.users.filter((u) => !u.deleted).map((u) => ({
     username: u.username,
     createdAt: u.createdAt,
+    regAt: u.regAt || u.createdAt,
     regIp: u.regIp || '-',
-    regIpInfo: u.regIpInfo || null,
-    regDevice: u.regDevice || '-',
-    deviceInfo: u.deviceInfo || null,
-    banUntil: u.banUntil || 0,
+    regProxy: u.regProxy || '',
+    regUa: u.regUa || parseUa(u.regUaRaw || ''),
+    banUntil: u.banUntil,
     banned: userBanned(u),
-    lastGenerateAt: u.lastGenerateAt || 0,
-    generateCount: u.generateCount || 0,
-    isAdmin: (u.isAdmin && u.username === ADMIN_USER),
-    plan: u.plan || (u.username === ADMIN_USER ? 'all' : 'basic'),
-    plansAllowed: allowedPlansFor(u),
+    lastGenerateAt: u.lastGenerateAt,
+    generateCount: u.generateCount,
+    isAdmin: u.isAdmin && u.username === ADMIN_USER,
+    plan: u.plan || (u.isAdmin ? 'all' : 'basic'),
+    allowedPlans: u.allowedPlans || (u.isAdmin ? PLANS : ['basic']),
     email: u.email || null,
-    activityCount: (u.activity || []).length,
-    lastActivity: (u.activity || []).slice(-1)[0] || null,
+    activityCount: Array.isArray(u.activity) ? u.activity.length : 0,
   }));
   res.json({ ok: true, count: users.length, users });
 });
 
-app.get('/admin/user/:username', adminLimiter, async (req, res) => {
+app.get('/admin/user/:username', adminLimiter, (req, res) => {
   if (!isAdmin(req)) { blockIp(getClientIp(req), 'unauth /admin/user', 1); return res.status(403).json({ ok: false, error: 'khusus admin' }); }
-  const uname = String(req.params.username || '').toLowerCase();
-  const u = db.users.find(x => x.username === uname);
+  const uname = String(req.params.username || '').trim().toLowerCase();
+  const u = db.users.find((x) => x.username === uname && !x.deleted);
   if (!u) return res.status(404).json({ ok: false, error: 'user tidak ada' });
-  const ipInfo = u.regIpInfo || await lookupIpInfo(u.regIp);
+  const history = db.history.filter((h) => h.username === uname).slice().reverse().slice(0, 100).map((h) => ({ ts: h.ts, plan: h.plan, count: h.count, ip: h.ip, proxy: h.proxy || '', tokens: h.tokens || [] }));
   res.json({
     ok: true,
     user: {
       username: u.username,
       createdAt: u.createdAt,
+      regAt: u.regAt || u.createdAt,
       regIp: u.regIp || '-',
-      regIpInfo: ipInfo,
-      deviceInfo: u.deviceInfo || parseDeviceInfo('', ''),
-      banUntil: u.banUntil || 0,
+      regProxy: u.regProxy || '',
+      regUa: u.regUa || parseUa(u.regUaRaw || ''),
       banned: userBanned(u),
+      banUntil: u.banUntil,
       generateCount: u.generateCount || 0,
       lastGenerateAt: u.lastGenerateAt || 0,
-      isAdmin: (u.isAdmin && u.username === ADMIN_USER),
-      plan: u.plan || (u.username === ADMIN_USER ? 'all' : 'basic'),
-      plansAllowed: allowedPlansFor(u),
+      isAdmin: u.isAdmin && u.username === ADMIN_USER,
+      plan: u.plan || (u.isAdmin ? 'all' : 'basic'),
+      allowedPlans: u.allowedPlans || (u.isAdmin ? PLANS : ['basic']),
       email: u.email || null,
-      activity: (u.activity || []).slice().reverse().slice(0, 50),
-      history: db.history.filter(h => h.username === u.username).slice().reverse().slice(0, 30),
+      activity: Array.isArray(u.activity) ? u.activity.slice().reverse().slice(0, 100) : [],
     },
+    history,
   });
 });
 
-app.post('/admin/set-plan', adminLimiter, (req, res) => {
-  if (!isAdmin(req)) return res.status(403).json({ ok: false, error: 'khusus admin' });
-  const uname = String(req.body?.username || '').trim().toLowerCase();
+/* Edit plan user: body { plan: 'basic'|'standard'|'premium'|'all' } */
+app.post('/admin/user/:username/plan', adminLimiter, (req, res) => {
+  if (!isAdmin(req)) { blockIp(getClientIp(req), 'unauth /admin/plan', 1); return res.status(403).json({ ok: false, error: 'khusus admin' }); }
+  const uname = String(req.params.username || '').trim().toLowerCase();
   const plan = String(req.body?.plan || '').trim().toLowerCase();
-  if (!['basic', 'standard', 'premium', 'all'].includes(plan)) return res.status(400).json({ ok: false, error: 'plan harus basic|standard|premium|all' });
-
-  if (uname === 'all') {
-    for (const u of db.users) {
-      if (u.username === ADMIN_USER) continue;
-      u.plan = plan === 'all' ? 'all' : plan;
-      pushActivity(u, 'plan-changed-all', { plan, by: 'admin' });
-    }
-    saveDb();
-    return res.json({ ok: true, updated: 'all', plan });
-  }
-  const u = db.users.find(x => x.username === uname);
+  const u = db.users.find((x) => x.username === uname && !x.deleted);
   if (!u) return res.status(404).json({ ok: false, error: 'user tidak ada' });
-  if (u.username === ADMIN_USER) return res.status(400).json({ ok: false, error: 'admin selalu full akses' });
-  u.plan = plan;
-  pushActivity(u, 'plan-changed', { plan, by: 'admin' });
-  saveDb();
-  res.json({ ok: true, username: u.username, plan, plansAllowed: allowedPlansFor(u) });
-});
+  if (u.username === ADMIN_USER) return res.status(400).json({ ok: false, error: 'admin selalu punya semua plan' });
 
-app.get('/admin/history', adminLimiter, (req, res) => {
-  if (!isAdmin(req)) { blockIp(getClientIp(req), 'unauth /admin/history', 1); return res.status(403).json({ ok: false, error: 'khusus admin' }); }
-  const items = db.history.slice().reverse().slice(0, 500);
-  res.json({ ok: true, count: items.length, items });
+  let allowed = [];
+  let planLabel = plan;
+  if (plan === 'all') { allowed = ['basic', 'standard', 'premium']; planLabel = 'all'; }
+  else if (plan === 'basic') { allowed = ['basic']; planLabel = 'basic'; }
+  else if (plan === 'standard') { allowed = ['basic', 'standard']; planLabel = 'standard'; }
+  else if (plan === 'premium') { allowed = ['basic', 'standard', 'premium']; planLabel = 'premium'; }
+  else return res.status(400).json({ ok: false, error: 'plan harus basic|standard|premium|all' });
+
+  u.plan = planLabel;
+  u.allowedPlans = allowed;
+  logActivity(u, 'plan-changed', `oleh admin → ${planLabel} (${allowed.join(', ')})`);
+  saveDb();
+  res.json({ ok: true, username: u.username, plan: u.plan, allowedPlans: u.allowedPlans });
 });
 
 app.post('/admin/ban', adminLimiter, (req, res) => {
   if (!isAdmin(req)) { blockIp(getClientIp(req), 'unauth /admin/ban', 1); return res.status(403).json({ ok: false, error: 'khusus admin' }); }
   const uname = String(req.body?.username || '').trim().toLowerCase();
   const hours = Number(req.body?.durationHours || 24);
-  const u = db.users.find(x => x.username === uname);
+  const u = db.users.find((x) => x.username === uname && !x.deleted);
   if (!u) return res.status(404).json({ ok: false, error: 'user tidak ada' });
   if (u.username === ADMIN_USER) return res.status(400).json({ ok: false, error: 'admin tidak bisa dibanned' });
   u.banUntil = Date.now() + Math.max(1, hours) * 60 * 60 * 1000;
-  pushActivity(u, 'banned', { hours, by: 'admin' });
+  logActivity(u, 'banned', `${hours} jam oleh admin`);
   saveDb();
   res.json({ ok: true, username: u.username, banUntil: u.banUntil });
 });
-
 app.post('/admin/unban', adminLimiter, (req, res) => {
   if (!isAdmin(req)) { blockIp(getClientIp(req), 'unauth /admin/unban', 1); return res.status(403).json({ ok: false, error: 'khusus admin' }); }
   const uname = String(req.body?.username || '').trim().toLowerCase();
-  const u = db.users.find(x => x.username === uname);
+  const u = db.users.find((x) => x.username === uname && !x.deleted);
   if (!u) return res.status(404).json({ ok: false, error: 'user tidak ada' });
   u.banUntil = 0;
-  pushActivity(u, 'unbanned', { by: 'admin' });
+  logActivity(u, 'unbanned', 'oleh admin');
   saveDb();
   res.json({ ok: true, username: u.username });
 });
-
-app.delete('/admin/user/:username', adminLimiter, (req, res) => {
-  if (!isAdmin(req)) return res.status(403).json({ ok: false, error: 'khusus admin' });
-  const uname = String(req.params.username || '').toLowerCase();
+app.post('/admin/delete', adminLimiter, (req, res) => {
+  if (!isAdmin(req)) { blockIp(getClientIp(req), 'unauth /admin/delete', 1); return res.status(403).json({ ok: false, error: 'khusus admin' }); }
+  const uname = String(req.body?.username || '').trim().toLowerCase();
   if (uname === ADMIN_USER) return res.status(400).json({ ok: false, error: 'admin tidak bisa dihapus' });
-  const idx = db.users.findIndex(x => x.username === uname);
-  if (idx === -1) return res.status(404).json({ ok: false, error: 'user tidak ada' });
-  db.users.splice(idx, 1);
-  for (const [k, v] of Object.entries(db.sessions)) {
-    const un = typeof v === 'string' ? v : v.username;
-    if (un === uname) delete db.sessions[k];
+  const u = db.users.find((x) => x.username === uname && !x.deleted);
+  if (!u) return res.status(404).json({ ok: false, error: 'user tidak ada' });
+  u.deleted = true;
+  u.banUntil = 0;
+  for (const [tok, s] of Object.entries(db.sessions)) {
+    const un = typeof s === 'string' ? s : s.username;
+    if (un === uname) delete db.sessions[tok];
   }
   saveDb();
-  res.json({ ok: true, deleted: uname });
+  res.json({ ok: true, username: u.username });
+});
+app.get('/admin/history', adminLimiter, (req, res) => {
+  if (!isAdmin(req)) { blockIp(getClientIp(req), 'unauth /admin/history', 1); return res.status(403).json({ ok: false, error: 'khusus admin' }); }
+  const items = db.history.slice().reverse().slice(0, 500);
+  res.json({ ok: true, count: items.length, items });
 });
 
-/* Debug SMTP */
-app.get('/debug/mail-test', async (req, res) => {
-  if (!isAdmin(req)) return res.status(403).json({ ok: false, error: 'khusus admin' });
-  if (!mailer) return res.json({ ok: false, mail: false, error: 'Mailer belum aktif' });
-  try {
-    await mailer.verify();
-    const info = await mailer.sendMail({ from: `"Netflix Stream" <${GMAIL_USER_CLEAN}>`, to: GMAIL_USER_CLEAN, subject: 'SMTP Test — Netflix Stream', text: 'SMTP OK 🎉' });
-    res.json({ ok: true, messageId: info.messageId, accepted: info.accepted });
-  } catch (e) { res.status(502).json({ ok: false, error: e.message }); }
+app.use((req, res) => {
+  const ip = getClientIp(req);
+  recordOffense(ip, '404 ' + req.path);
+  res.status(404).json({ ok: false, error: 'not found' });
 });
-
-app.use((req, res) => { recordOffense(getClientIp(req), '404 ' + req.path); res.status(404).json({ ok: false, error: 'not found' }); });
 
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`✅ Netflix Token API running on port ${PORT}`);
   console.log(`👑 Admin tunggal: ${ADMIN_USER}`);
-  console.log(`🔵 Google: ${GOOGLE_ENABLED ? 'ON' : 'OFF'} | ✉️ Mail: ${MAIL_ENABLED ? 'ON' : 'OFF'}`);
+  console.log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`);
+  console.log(`🛡️ Turnstile hostnames: ${[...TURNSTILE_HOSTNAMES].join(', ')}`);
+  console.log(`🔵 Google OAuth: ${GOOGLE_ENABLED ? 'ON' : 'OFF'} | ✉️ Mail: ${MAIL_ENABLED ? 'ON' : 'OFF'}`);
 });
 server.headersTimeout = 20_000;
 server.requestTimeout = 30_000;
