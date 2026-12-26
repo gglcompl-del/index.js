@@ -44,26 +44,22 @@
   /* ===== WELCOME ===== */
   .welcome-text {
     text-align:center; font-family:'Archivo Black',sans-serif; font-size:clamp(18px, 4vw, 24px);
-    letter-spacing: 10px; color: var(--ink); margin-bottom: 14px;
-    animation: welcomeBounce 3s ease-in-out infinite;
+    color: var(--ink); margin-bottom: 14px; padding: 4px 0;
     text-shadow: 2px 2px 0 var(--yellow);
-    cursor: pointer; user-select: none;
+    cursor: pointer; user-select: none; min-height: 34px;
   }
-  .welcome-text span { display:inline-block; animation: letterWiggle 2.8s ease-in-out infinite; }
-  @keyframes welcomeBounce {
-    0%,100% { transform: translateY(0); }
-    50% { transform: translateY(-5px); }
+  .welcome-text span {
+    display:inline-block; margin: 0 5px;
+    animation: letterWiggle 2.8s ease-in-out infinite;
   }
   @keyframes letterWiggle {
     0%,100% { transform: rotate(0deg) translateY(0); }
-    25% { transform: rotate(-4deg) translateY(-3px); }
-    75% { transform: rotate(4deg) translateY(-3px); }
+    25% { transform: rotate(-5deg) translateY(-4px); }
+    75% { transform: rotate(5deg) translateY(-4px); }
   }
 
   /* ===== RED BALLOON ===== */
-  .balloon-wrap {
-    position: relative; display: inline-block;
-  }
+  .balloon-wrap { position: relative; display: inline-block; }
   .red-balloon {
     position: absolute; top: -48px; right: -28px;
     width: 34px; height: 42px; background: var(--red);
@@ -73,15 +69,8 @@
     animation: balloonFloat 3.5s ease-in-out infinite;
     cursor: pointer; z-index: 10;
   }
-  .red-balloon::after {
-    content: ''; position: absolute; bottom: -9px; left: 50%; transform: translateX(-50%);
-    width: 2px; height: 10px; background: var(--ink);
-  }
-  .red-balloon::before {
-    content: ''; position: absolute; top: 6px; left: 6px;
-    width: 8px; height: 12px; background: rgba(255,255,255,.35);
-    border-radius: 50%; transform: rotate(-20deg);
-  }
+  .red-balloon::after { content: ''; position: absolute; bottom: -9px; left: 50%; transform: translateX(-50%); width: 2px; height: 10px; background: var(--ink); }
+  .red-balloon::before { content: ''; position: absolute; top: 6px; left: 6px; width: 8px; height: 12px; background: rgba(255,255,255,.35); border-radius: 50%; transform: rotate(-20deg); }
   .red-balloon.pop { animation: balloonPop .5s ease forwards; }
   @keyframes balloonFloat {
     0%,100% { transform: translate(0, 0) rotate(-3deg); }
@@ -236,7 +225,7 @@
     #accountPanel .ap-info span { display: none; }
   }
 
-  .cf-turnstile { margin: 10px 0; transform: scale(.95); transform-origin: left center; }
+  .cf-turnstile { margin: 12px 0; transform: scale(.95); transform-origin: left center; }
 
   .btn-google {
     width: 100%; height: 44px; margin-top: 8px;
@@ -279,24 +268,78 @@
   .gate-brand .n:hover { transform:rotate(-8deg) scale(1.08); }
   .gate-brand p { font-family:'Space Mono',monospace; font-size:10.5px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; background:var(--yellow); border:2px solid var(--ink); display:inline-block; padding:2px 7px; margin-top:6px; transform:rotate(1deg); }
 
-  .auth-card { background:var(--cream); border:3px solid var(--ink); box-shadow:8px 8px 0 var(--ink); padding:20px 18px 18px; position:relative; transform:rotate(.4deg); transition:transform .25s, box-shadow .25s; }
-  .auth-card:hover { transform:rotate(0); box-shadow:10px 10px 0 var(--ink); }
+  /* ===== AUTH CARD + ELEMEN DEKORATIF ===== */
+  .auth-card {
+    background:var(--cream); border:3px solid var(--ink); box-shadow:8px 8px 0 var(--ink);
+    padding:22px 18px 18px; position:relative; transform-style: preserve-3d;
+    transition: transform .25s ease, box-shadow .25s ease;
+  }
   .auth-card::before { content:'MEMBER AREA'; position:absolute; top:-12px; left:14px; background:var(--red); color:var(--cream); font-family:'Archivo Black',sans-serif; font-size:10px; letter-spacing:1.5px; padding:3px 8px; border:2px solid var(--ink); transform:rotate(-3deg); }
+  .auth-card::after {
+    content: ''; position:absolute; right:-14px; bottom:-14px; width:70px; height:70px;
+    border: 3px dashed var(--ink); border-radius: 50%; opacity:.35; pointer-events:none;
+    animation: spinSlow 18s linear infinite;
+  }
+  @keyframes spinSlow { to { transform: rotate(360deg); } }
+
+  .auth-ribbon {
+    position:absolute; top:-16px; right:12px; background:var(--yellow); color:var(--ink);
+    border:2px solid var(--ink); padding:3px 8px; font-family:'Space Mono',monospace;
+    font-size:8.5px; font-weight:700; text-transform:uppercase; letter-spacing:1px;
+    transform:rotate(4deg); box-shadow:3px 3px 0 var(--ink); animation: ribbonBob 3.5s ease-in-out infinite;
+  }
+  @keyframes ribbonBob { 0%,100%{transform:rotate(4deg) translateY(0)} 50%{transform:rotate(6deg) translateY(-3px)} }
+
+  .auth-star { position:absolute; pointer-events:none; color:var(--red); font-size:14px; animation: starTwinkle 2.2s ease-in-out infinite; }
+  .auth-star.s1 { top:8px; left:8px; animation-delay:.2s; }
+  .auth-star.s2 { top:50%; left:-8px; color:var(--blue); animation-delay:.8s; }
+  .auth-star.s3 { bottom:10px; right:12px; color:var(--orange); animation-delay:1.3s; }
+  @keyframes starTwinkle { 0%,100%{transform:scale(1) rotate(0); opacity:.9} 50%{transform:scale(1.35) rotate(15deg); opacity:.4} }
+
   .auth-tabs { display:flex; gap:8px; margin-bottom:14px; }
   .auth-tab { flex:1; height:40px; border:3px solid var(--ink); box-shadow:3px 3px 0 var(--ink); font-family:'Archivo Black',sans-serif; font-size:12px; letter-spacing:1px; text-transform:uppercase; background:var(--paper-2); color:var(--ink); }
   .auth-tab.active { background:var(--yellow); box-shadow:5px 5px 0 var(--ink); transform:translate(-2px,-2px); }
+
   .auth-field { margin-bottom:12px; }
-  .auth-field label { display:block; font-family:'Space Mono',monospace; font-size:10px; font-weight:700; letter-spacing:1px; text-transform:uppercase; margin-bottom:5px; }
-  .auth-field input { width:100%; height:44px; border:3px solid var(--ink); background:#fffdf6; padding:0 12px; font-family:'Space Mono',monospace; font-size:14px; outline:none; box-shadow:inset 2px 2px 0 rgba(0,0,0,.06); transition:border-color .2s, box-shadow .2s; }
-  .auth-field input:focus { border-color:var(--red); box-shadow:0 0 0 3px rgba(229,9,20,.2); }
-  .auth-submit { width:100%; height:46px; background:var(--ink); color:var(--cream); border:3px solid var(--ink); box-shadow:4px 4px 0 var(--red); font-family:'Archivo Black',sans-serif; font-size:13px; letter-spacing:1.2px; text-transform:uppercase; }
+  .auth-field label { display:block; font-family:'Space Mono',monospace; font-size:10px; font-weight:700; letter-spacing:1px; text-transform:uppercase; margin-bottom:5px; display:flex; align-items:center; gap:5px; }
+  .auth-field label::before { content:''; width:7px; height:7px; background:var(--red); border:1.5px solid var(--ink); display:inline-block; transform:rotate(45deg); }
+  .auth-field input {
+    width:100%; height:44px; border:3px solid var(--ink); background:#fffdf6; padding:0 12px;
+    font-family:'Space Mono',monospace; font-size:14px; outline:none;
+    box-shadow:inset 2px 2px 0 rgba(0,0,0,.06); transition:border-color .2s, box-shadow .2s, transform .2s;
+  }
+  .auth-field input:focus { border-color:var(--red); box-shadow:0 0 0 3px rgba(229,9,20,.2); transform: translate(-1px,-1px); }
+
+  .auth-submit {
+    width:100%; height:46px; background:var(--ink); color:var(--cream);
+    border:3px solid var(--ink); box-shadow:4px 4px 0 var(--red);
+    font-family:'Archivo Black',sans-serif; font-size:13px; letter-spacing:1.2px;
+    text-transform:uppercase; overflow:hidden; position:relative;
+  }
+  .auth-submit::after {
+    content:''; position:absolute; top:0; left:-120%; width:60%; height:100%;
+    background:linear-gradient(120deg, transparent, rgba(255,255,255,.35), transparent);
+    animation: shineSweep 3.2s ease-in-out infinite;
+  }
+  @keyframes shineSweep { 0%{left:-120%} 60%,100%{left:140%} }
   .auth-submit:hover { background:var(--red); box-shadow:4px 4px 0 var(--ink); transform:translate(-1px,-1px); }
   .auth-submit:disabled { opacity:.6; cursor:wait; }
+
   .auth-msg { margin-top:10px; padding:10px 12px; border:2.5px solid var(--ink); font-family:'Space Mono',monospace; font-size:11.5px; font-weight:700; display:none; }
   .auth-msg.show { display:block; }
   .auth-msg.error { background:var(--red); color:var(--cream); animation:shake .4s; }
   .auth-msg.ok { background:var(--green); color:var(--ink); }
   @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 50%{transform:translateX(6px)} 75%{transform:translateX(-4px)} }
+
+  .auth-footer-tags { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; justify-content:center; }
+  .auth-tag {
+    font-family:'Space Mono',monospace; font-size:8.5px; font-weight:700; letter-spacing:1px;
+    text-transform:uppercase; padding:2px 7px; border:2px solid var(--ink);
+    background:var(--paper-2); transform:rotate(-1deg); transition:transform .15s, background .15s;
+    cursor:pointer;
+  }
+  .auth-tag:nth-child(even){ transform:rotate(1.5deg); }
+  .auth-tag:hover { background:var(--yellow); transform:rotate(0) scale(1.08); }
 
   .tos { margin-top:16px; border-top:3px dashed var(--ink); padding-top:14px; }
   .tos h3 { font-family:'Archivo Black',sans-serif; font-size:13px; letter-spacing:1px; text-transform:uppercase; margin-bottom:8px; }
@@ -438,7 +481,7 @@
   .hist-item { background:var(--paper-2); border:2.5px solid var(--ink); padding:8px 10px; font-family:'Space Mono',monospace; font-size:10.5px; display:flex; justify-content:space-between; gap:8px; align-items:center; }
   .hist-item b { color:var(--red); }
 
-  /* ===== ADMIN PANEL BARU ===== */
+  /* ===== ADMIN PANEL ===== */
   .admin-user {
     display:flex; align-items:center; justify-content:space-between; gap:8px;
     background:var(--paper-2); border:2.5px solid var(--ink);
@@ -558,9 +601,14 @@
       </div>
     </div>
 
-    <div class="welcome-text" id="welcomeText">W E L C O M E</div>
+    <div class="welcome-text" id="welcomeText"></div>
 
-    <div class="auth-card">
+    <div class="auth-card" id="authCard">
+      <div class="auth-ribbon">SECURE LOGIN</div>
+      <span class="auth-star s1">✦</span>
+      <span class="auth-star s2">✦</span>
+      <span class="auth-star s3">✦</span>
+
       <div class="auth-tabs">
         <button class="auth-tab active" id="tabLogin" onclick="switchAuth('login')">Login</button>
         <button class="auth-tab" id="tabRegister" onclick="switchAuth('register')">Daftar</button>
@@ -621,6 +669,13 @@
             <span>Saya sudah baca dan setuju dengan S&amp;K.</span>
           </label>
         </div>
+      </div>
+
+      <div class="auth-footer-tags">
+        <span class="auth-tag" onclick="playSound('pop'); confettiBurst(this,5)">🔒 Enkripsi</span>
+        <span class="auth-tag" onclick="playSound('pop'); confettiBurst(this,5)">⚡ Fast</span>
+        <span class="auth-tag" onclick="playSound('pop'); confettiBurst(this,5)">🛡️ Anti-Bot</span>
+        <span class="auth-tag" onclick="playSound('pop'); confettiBurst(this,5)">🎬 Poster Club</span>
       </div>
     </div>
   </div>
@@ -740,7 +795,7 @@
 
   <div class="section-card" id="adminCard" style="display:none;">
     <h3>👑 Admin Panel</h3>
-    <div style="font-family:'Space Mono',monospace;font-size:10.5px;margin-bottom:8px;opacity:.75;">Klik user untuk lihat detail & kelola:</div>
+    <div style="font-family:'Space Mono',monospace;font-size:10.5px;margin-bottom:8px;opacity:.75;">Klik user untuk lihat detail &amp; kelola:</div>
     <div class="hist-list" id="adminUsers" style="max-height:420px;"></div>
   </div>
 
@@ -865,7 +920,7 @@
       playSound('click');
     });
   }
-  function attachRippleAll(){ document.querySelectorAll('button, .sticker, .btn-google, .admin-user').forEach(attachRipple); }
+  function attachRippleAll(){ document.querySelectorAll('button, .sticker, .btn-google, .admin-user, .auth-tag').forEach(attachRipple); }
   attachRippleAll();
   new MutationObserver(()=>attachRippleAll()).observe(document.body,{childList:true,subtree:true});
 
@@ -928,32 +983,50 @@
       b.classList.add('pop');
       playSound('pop');
       confettiBurst(b, 10);
-      setTimeout(() => {
-        b.classList.remove('pop');
-      }, 600);
+      setTimeout(() => { b.classList.remove('pop'); }, 600);
     });
   }
   setupBalloon('redBalloon');
   setupBalloon('portalBalloon');
 
-  /* ===== WELCOME INTERACTION ===== */
-  const wt = document.getElementById('welcomeText');
-  if (wt) {
-    [...wt.textContent].forEach((ch, i) => {
+  /* ===== WELCOME FULL + INTERACTION (FIXED) ===== */
+  (function initWelcome(){
+    const wt = document.getElementById('welcomeText');
+    if (!wt) return;
+    const text = 'WELCOME';
+    wt.innerHTML = '';
+    [...text].forEach((ch, i) => {
       const sp = document.createElement('span');
       sp.textContent = ch;
-      sp.style.animationDelay = (i * 0.08) + 's';
-      wt.replaceChildren(...[]);
-      if (i === 0) wt.textContent = '';
+      sp.style.animationDelay = (i * 0.12) + 's';
       wt.appendChild(sp);
     });
     wt.addEventListener('click', () => {
       playSound('pop');
       confettiBurst(wt, 8);
       wt.style.transform = 'scale(1.15)';
-      setTimeout(()=> wt.style.transform = '', 250);
+      wt.style.transition = 'transform .2s ease';
+      setTimeout(()=> { wt.style.transform = ''; }, 250);
     });
-  }
+  })();
+
+  /* ===== AUTH CARD TILT (3D hover) ===== */
+  (function initAuthTilt(){
+    const card = document.getElementById('authCard');
+    if (!card) return;
+    const canHover = window.matchMedia('(hover: hover)').matches;
+    if (canHover) {
+      card.addEventListener('mousemove', (e) => {
+        const r = card.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width - 0.5;
+        const py = (e.clientY - r.top) / r.height - 0.5;
+        card.style.transform = `perspective(800px) rotateY(${px * 6}deg) rotateX(${-py * 6}deg) translateZ(0)`;
+      });
+      card.addEventListener('mouseleave', () => {
+        card.style.transform = '';
+      });
+    }
+  })();
 
   document.getElementById('gateN').addEventListener('click', function(){
     this.style.transform = 'rotate(-12deg) scale(1.15)'; playSound('hit');
@@ -1026,6 +1099,7 @@
     document.getElementById('loginForm').style.display = mode==='login' ? 'block' : 'none';
     document.getElementById('registerForm').style.display = mode==='register' ? 'block' : 'none';
     hideAuthMsg('loginMsg'); hideAuthMsg('regMsg');
+    playSound('pop');
   }
 
   async function doLogin(){
@@ -1143,15 +1217,13 @@
     loadHistory();
     if(session.isAdmin){ document.getElementById('adminCard').style.display = 'block'; loadAdmin(); }
 
-    // Atur tombol plan berdasarkan hak user
     const allowed = q.allowedPlans || (session.isAdmin ? ['basic','standard','premium'] : [session.plan || 'basic']);
     document.querySelectorAll('.plan').forEach(card => {
       const p = card.dataset.plan;
       const isAllowed = session.isAdmin || allowed.includes(p);
       card.disabled = !isAllowed;
       card.style.opacity = isAllowed ? '' : '.45';
-      if (!isAllowed) card.title = `Plan kamu (${session.plan || 'basic'}) tidak bisa akses ${p}`;
-      else card.title = '';
+      card.title = isAllowed ? '' : `Plan kamu (${session.plan || 'basic'}) tidak bisa akses ${p}`;
     });
   }
 
