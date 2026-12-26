@@ -21,14 +21,14 @@ const RESERVED_NAMES = new Set([ADMIN_USER, 'owner', 'admin', 'administrator', '
 /* ===== TURNSTILE ===== */
 const TURNSTILE_SECRET = String(process.env.TURNSTILE_SECRET || '0x4AAAAAAHCVdcIsIYEUfDcKGAHV3cGNRiw');
 const TURNSTILE_HOSTNAMES = new Set(
-  String(process.env.TURNSTILE_HOSTNAMES || 'netflixplan.us.ci,www.netflixplan.us.ci,app.netflixplan.us.ci,index-js-h8ty.onrender.com')
+  String(process.env.TURNSTILE_HOSTNAMES || 'ap.netflixplan.us.ci,netflixplan.us.ci,www.netflixplan.us.ci,index-js-h8ty.onrender.com')
     .split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
 );
 
 /* ===== GOOGLE OAUTH + GMAIL OTP ===== */
-const FRONTEND_URL = String(process.env.FRONTEND_URL || 'https://app.netflixplan.us.ci').replace(/\/+$/, '');
-const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || '');
-const GOOGLE_CLIENT_SECRET = String(process.env.GOOGLE_CLIENT_SECRET || '');
+const FRONTEND_URL = String(process.env.FRONTEND_URL || 'https://ap.netflixplan.us.ci').replace(/\/+$/, '');
+const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || '319047748970-gcmclfvqb0k7bjulm5ed5edcqubi683c.apps.googleusercontent.com');
+const GOOGLE_CLIENT_SECRET = String(process.env.GOOGLE_CLIENT_SECRET || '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');
 const GOOGLE_REDIRECT_URI = String(process.env.GOOGLE_REDIRECT_URI || 'https://index-js-h8ty.onrender.com/auth/google/callback');
 const GMAIL_USER = String(process.env.GMAIL_USER || '');
 const GMAIL_APP_PASSWORD = String(process.env.GMAIL_APP_PASSWORD || '');
@@ -46,7 +46,7 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const OTP_TTL_MS = 10 * 60 * 1000;
 
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || [
-  'https://app.netflixplan.us.ci',
+  'https://ap.netflixplan.us.ci',
   'https://netflixplan.us.ci',
   'https://www.netflixplan.us.ci',
   'https://misty-recipe-ca6e.sendiriasik147.workers.dev',
@@ -189,7 +189,7 @@ function makeLimiter(max, windowMs, blockOnExceed = true) {
   };
 }
 
-/* ===== CORS + ORIGIN LOCK (FIXED) ===== */
+/* ===== CORS + ORIGIN LOCK ===== */
 app.use((req, res, next) => {
   const origin = String(req.headers.origin || '');
   const referer = String(req.headers.referer || '');
@@ -240,7 +240,7 @@ app.use((req, res, next) => {
   next();
 });
 
-/* ===== ANTI-SCRAPER (FIXED) ===== */
+/* ===== ANTI-SCRAPER ===== */
 const HONEYPOT_PATHS = [
   '/api/key', '/apikey', '/api-key', '/api/keys', '/key', '/keys',
   '/.env', '/env', '/config', '/config.json', '/.git', '/.git/config',
