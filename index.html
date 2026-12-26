@@ -681,7 +681,6 @@
   function showAuthMsg(id,text,ok=false){ const el = document.getElementById(id); el.textContent = text; el.className = 'auth-msg show ' + (ok?'ok':'error'); }
   function hideAuthMsg(id){ document.getElementById(id).className = 'auth-msg'; }
 
-  /* ===== TURNSTILE HELPERS ===== */
   function turnstileToken(id){
     return document.querySelector(`#${id} input[name="cf-turnstile-response"]`)?.value || '';
   }
@@ -692,7 +691,6 @@
     } catch {}
   }
 
-  /* ===== SOUND ===== */
   const audioCtx = (()=>{ try{ return new (window.AudioContext||window.webkitAudioContext)(); }catch{ return null; } })();
   function playSound(type){
     if(!audioCtx) return;
@@ -716,7 +714,6 @@
     osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + c.dur);
   }
 
-  /* ===== RIPPLE ===== */
   function attachRipple(el){
     if (el.dataset.ripple === '1') return;
     el.dataset.ripple = '1';
@@ -734,7 +731,6 @@
   attachRippleAll();
   new MutationObserver(()=>attachRippleAll()).observe(document.body,{childList:true,subtree:true});
 
-  /* ===== CONFETTI ===== */
   const COLORS = ['#e50914','#facc15','#2563eb','#7c3aed','#10b981','#fff8e7'];
   function confettiBurst(originEl, count=12){
     const rect = originEl.getBoundingClientRect();
@@ -752,13 +748,11 @@
     }
   }
 
-  /* ===== SPOTLIGHT ===== */
   const spotlight = document.getElementById('spotlight');
   let sx=0,sy=0,tx=0,ty=0;
   document.addEventListener('mousemove',(e)=>{ tx=e.clientX; ty=e.clientY; });
   (function animateSpotlight(){ sx += (tx-sx)*.15; sy += (ty-sy)*.15; spotlight.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-50%)`; requestAnimationFrame(animateSpotlight); })();
 
-  /* ===== WORDMARK ===== */
   function buildWordmark(containerId){
     const el = document.getElementById(containerId);
     if(!el) return;
@@ -788,7 +782,6 @@
   buildWordmark('gateWordmark');
   buildWordmark('portalWordmark');
 
-  /* ===== N interactive ===== */
   document.getElementById('gateN').addEventListener('click', function(){
     this.style.transform = 'rotate(-12deg) scale(1.15)'; playSound('hit');
     setTimeout(()=> this.style.transform = '', 250);
@@ -798,7 +791,6 @@
     setTimeout(()=> this.style.transform = '', 250);
   });
 
-  /* ===== STICKER RANDOM DRIFT ===== */
   function initStickerRandomness(){
     const stickers = document.querySelectorAll('#stickersWrap .sticker');
     stickers.forEach((s, i)=>{
@@ -820,7 +812,6 @@
   }
   initStickerRandomness();
 
-  /* ===== ACCOUNT PANEL SWAP ===== */
   function toggleAccountPanel(){
     const tab = document.getElementById('accountTab');
     const panel = document.getElementById('accountPanel');
@@ -856,7 +847,6 @@
     tab.setAttribute('aria-expanded','false');
   }
 
-  /* ===== TABS LOGIN ===== */
   function switchAuth(mode){
     document.getElementById('tabLogin').classList.toggle('active', mode==='login');
     document.getElementById('tabRegister').classList.toggle('active', mode==='register');
@@ -889,7 +879,6 @@
     finally{ btn.disabled=false; btn.textContent='Masuk'; }
   }
 
-  /* REGISTER → TIDAK AUTO LOGIN */
   async function doRegister(){
     const u = document.getElementById('regUser').value.trim();
     const p = document.getElementById('regPass').value;
@@ -907,7 +896,6 @@
       });
       const j = await res.json();
       if(!res.ok || !j.ok) throw new Error(j.error || ('HTTP ' + res.status));
-      // Pindah ke tab LOGIN — tidak auto-login
       document.getElementById('loginUser').value = j.user?.username || u;
       document.getElementById('loginPass').value = '';
       document.getElementById('regUser').value = '';
@@ -980,7 +968,6 @@
     if(session.isAdmin){ document.getElementById('adminCard').style.display = 'block'; loadAdmin(); }
   }
 
-  /* ===== TOKENS ===== */
   const tokensEl = document.getElementById('tokens');
   const resultEl = document.getElementById('result');
   const resultTitle = document.getElementById('resultTitle');
@@ -1078,7 +1065,6 @@
   });
   refreshBtn.addEventListener('click', ()=>{ if(currentPlan){ playSound('click'); fetchTokens(currentPlan,currentLabel); } });
 
-  /* ===== HISTORY + DOWNLOAD ===== */
   async function loadHistory(){
     if(!session.token) return;
     try{
@@ -1129,7 +1115,6 @@
     h3.appendChild(btn);
   })();
 
-  /* ===== ADMIN ===== */
   async function loadAdmin(){
     if(!session.isAdmin) return;
     try{
@@ -1169,7 +1154,6 @@
     }catch(e){ showToast('Error: '+e.message); }
   }
 
-  /* ===== CHAT ===== */
   const chatView = document.getElementById('chatView');
   const chatBody = document.getElementById('chatBody');
   const chatInput = document.getElementById('chatInput');
@@ -1254,7 +1238,6 @@
     tick();
   }
 
-  /* ===== MISC ===== */
   document.querySelectorAll('.sticker').forEach((s)=>{
     s.addEventListener('click', ()=>{ playSound('pop'); confettiBurst(s); });
   });
@@ -1282,7 +1265,6 @@
     document.getElementById('accountTab').style.display = 'none';
     closeAccountPanel();
 
-    // Tangkap redirect Google / OTP
     (function handleOauthRedirect(){
       const q = new URLSearchParams(location.search);
       const otp = q.get('otp');
