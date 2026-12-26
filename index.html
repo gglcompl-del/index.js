@@ -41,8 +41,62 @@
   .film-text { font-family:'Archivo Black',sans-serif; font-size:10px; letter-spacing:2px; color:var(--cream); white-space:nowrap; animation:scrollText 20s linear infinite; }
   @keyframes scrollText { from{transform:translateX(0)} to{transform:translateX(-50%)} }
 
+  /* ===== WELCOME ===== */
+  .welcome-text {
+    text-align:center; font-family:'Archivo Black',sans-serif; font-size:clamp(18px, 4vw, 24px);
+    letter-spacing: 10px; color: var(--ink); margin-bottom: 14px;
+    animation: welcomeBounce 3s ease-in-out infinite;
+    text-shadow: 2px 2px 0 var(--yellow);
+    cursor: pointer; user-select: none;
+  }
+  .welcome-text span { display:inline-block; animation: letterWiggle 2.8s ease-in-out infinite; }
+  @keyframes welcomeBounce {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
+  }
+  @keyframes letterWiggle {
+    0%,100% { transform: rotate(0deg) translateY(0); }
+    25% { transform: rotate(-4deg) translateY(-3px); }
+    75% { transform: rotate(4deg) translateY(-3px); }
+  }
+
+  /* ===== RED BALLOON ===== */
+  .balloon-wrap {
+    position: relative; display: inline-block;
+  }
+  .red-balloon {
+    position: absolute; top: -48px; right: -28px;
+    width: 34px; height: 42px; background: var(--red);
+    border: 2.5px solid var(--ink);
+    border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+    box-shadow: 3px 3px 0 rgba(0,0,0,.25);
+    animation: balloonFloat 3.5s ease-in-out infinite;
+    cursor: pointer; z-index: 10;
+  }
+  .red-balloon::after {
+    content: ''; position: absolute; bottom: -9px; left: 50%; transform: translateX(-50%);
+    width: 2px; height: 10px; background: var(--ink);
+  }
+  .red-balloon::before {
+    content: ''; position: absolute; top: 6px; left: 6px;
+    width: 8px; height: 12px; background: rgba(255,255,255,.35);
+    border-radius: 50%; transform: rotate(-20deg);
+  }
+  .red-balloon.pop { animation: balloonPop .5s ease forwards; }
+  @keyframes balloonFloat {
+    0%,100% { transform: translate(0, 0) rotate(-3deg); }
+    25% { transform: translate(3px, -6px) rotate(3deg); }
+    50% { transform: translate(-2px, -3px) rotate(-2deg); }
+    75% { transform: translate(2px, -5px) rotate(2deg); }
+  }
+  @keyframes balloonPop {
+    0% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.4); opacity: .8; }
+    100% { transform: scale(0); opacity: 0; }
+  }
+
   /* ===== WORDMARK ===== */
-  .wordmark { display:flex; flex-direction:column; align-items:flex-start; gap:4px; margin-bottom:8px; cursor:pointer; user-select:none; }
+  .wordmark { display:flex; flex-direction:column; align-items:flex-start; gap:4px; margin-bottom:8px; cursor:pointer; user-select:none; position: relative; }
   .wordmark .row { display:flex; gap:2px; }
   .wordmark .ch {
     font-family:'Archivo Black', Arial, sans-serif;
@@ -74,52 +128,6 @@
 
   .wordmark .badge-live { margin-left:8px; align-self:center; font-family:'Space Mono',monospace; font-size:8px; font-weight:700; background:var(--yellow); color:var(--ink); padding:2px 5px; border:2px solid var(--ink); transform:rotate(9deg); letter-spacing:.5px; animation:blinkLive 1.2s steps(1) infinite; }
   @keyframes blinkLive { 0%,49%{opacity:1} 50%,100%{opacity:.35} }
-
-  /* ===== BALON MERAH "1" DI LOGO N ===== */
-  .n-wrap { position:relative; display:inline-block; }
-  .balloon-1 {
-    position:absolute; top:-16px; left:-12px; z-index:10;
-    width:26px; height:26px; border-radius:50%;
-    background:var(--red); color:var(--cream);
-    border:2.5px solid var(--ink); box-shadow:2px 2px 0 var(--ink);
-    font-family:'Archivo Black',sans-serif; font-size:12px;
-    display:flex; align-items:center; justify-content:center;
-    cursor:pointer; user-select:none;
-    animation: balloonFloat 3.2s ease-in-out infinite;
-  }
-  .balloon-1::after {
-    content:''; position:absolute; bottom:-7px; left:50%; transform:translateX(-50%);
-    width:2px; height:8px; background:var(--ink);
-  }
-  .balloon-1:hover { animation: balloonPop .5s cubic-bezier(.2,.9,.3,1.5); }
-  @keyframes balloonFloat {
-    0%,100% { transform: translate(0,0) rotate(-4deg); }
-    50%     { transform: translate(2px,-6px) rotate(4deg); }
-  }
-  @keyframes balloonPop {
-    0%   { transform: scale(1) rotate(0); }
-    35%  { transform: scale(1.35) rotate(-12deg); }
-    70%  { transform: scale(.9) rotate(8deg); }
-    100% { transform: scale(1) rotate(-4deg); }
-  }
-
-  /* ===== WELCOME ===== */
-  .welcome-line {
-    display:flex; justify-content:center; gap:6px;
-    font-family:'Archivo Black',sans-serif; font-size:13px;
-    letter-spacing:4px; color:var(--red);
-    margin-bottom:6px; user-select:none;
-  }
-  .welcome-line span {
-    display:inline-block; cursor:pointer;
-    animation: welcomeFloat var(--wd, 3s) ease-in-out var(--wdel, 0s) infinite;
-    transition: transform .15s;
-  }
-  .welcome-line span:hover { transform: scale(1.35) rotate(-10deg); color:var(--ink); }
-  @keyframes welcomeFloat {
-    0%,100% { transform: translateY(0); }
-    50%     { transform: translateY(-6px); }
-  }
 
   .wrap { max-width:640px; margin:0 auto; padding:96px 16px 92px; position:relative; z-index:1; }
 
@@ -249,15 +257,16 @@
     content: ''; flex: 1; height: 2px; background: var(--ink); opacity: .35;
   }
 
-  /* password eye */
-  .pw-wrap { position: relative; }
-  .pw-wrap input { padding-right: 46px !important; }
-  .pw-eye {
-    position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
-    background: transparent; border: none; cursor: pointer; padding: 4px;
-    font-size: 18px; line-height: 1; color: var(--ink); opacity: .75;
+  /* ===== PASSWORD EYE ===== */
+  .pass-wrap { position: relative; }
+  .pass-wrap input { padding-right: 44px !important; }
+  .eye-btn {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+    background: transparent; border: none; box-shadow: none; font-size: 16px; cursor: pointer;
+    color: var(--ink); opacity: .7;
   }
-  .pw-eye:hover { opacity: 1; transform: translateY(-50%) scale(1.1); }
+  .eye-btn:hover { opacity: 1; }
 
   #loginGate { position:fixed; inset:0; z-index:5000; display:flex; align-items:center; justify-content:center; padding:26px 16px; overflow-y:auto; background:var(--paper); transition:opacity .4s ease, visibility .4s ease; }
   #loginGate.hidden { opacity:0; visibility:hidden; pointer-events:none; }
@@ -329,15 +338,7 @@
   .plan:nth-child(1) { transform:rotate(-.8deg); } .plan:nth-child(2) { transform:rotate(.7deg); } .plan:nth-child(3) { transform:rotate(-.5deg); }
   .plan:hover { background:var(--c-bg,var(--yellow)); transform:translate(-3px,-3px) rotate(0deg); box-shadow:10px 10px 0 var(--ink); }
   .plan:active:not(:disabled) { transform:translate(3px,3px) rotate(0deg) scale(.99) !important; box-shadow:2px 2px 0 var(--ink) !important; background:var(--c-bg,var(--yellow)); }
-  .plan:disabled, .plan.locked { opacity:.55; cursor:not-allowed; filter: grayscale(.3); }
-  .plan.locked::after {
-    content:'🔒 ' attr(data-lock);
-    position:absolute; top:-10px; right:10px;
-    background:var(--ink); color:var(--yellow);
-    font-family:'Space Mono',monospace; font-size:8.5px; font-weight:700;
-    padding:2px 6px; border:2px solid var(--ink);
-    transform:rotate(3deg); pointer-events:none;
-  }
+  .plan:disabled { opacity:.65; cursor:wait; }
   .plan.active { background:var(--c-bg,var(--yellow)); box-shadow:10px 10px 0 var(--ink); transform:translate(-3px,-3px) rotate(0deg); animation:bounceIn .42s cubic-bezier(.2,.9,.3,1.5); }
   @keyframes bounceIn { 0%{transform:translate(0,0) rotate(0) scale(1)} 35%{transform:translate(-5px,-5px) rotate(0) scale(1.03)} 60%{transform:translate(-3px,-3px) rotate(0) scale(.99)} 100%{transform:translate(-3px,-3px) rotate(0) scale(1)} }
   .plan.active::after { content:''; position:absolute; inset:0; background:radial-gradient(circle at center, rgba(255,255,255,.6), transparent 70%); animation:flashOut .5s ease-out forwards; pointer-events:none; }
@@ -438,74 +439,55 @@
   .hist-item b { color:var(--red); }
 
   /* ===== ADMIN PANEL BARU ===== */
-  .admin-user-row {
-    display:flex; align-items:center; gap:8px;
+  .admin-user {
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
     background:var(--paper-2); border:2.5px solid var(--ink);
-    padding:9px 11px; font-family:'Space Mono',monospace; font-size:11px;
-    cursor:pointer; transition:transform .12s, box-shadow .12s, background .15s;
+    padding:10px 12px; font-family:'Space Mono',monospace; font-size:11px;
+    cursor:pointer; transition:transform .15s, box-shadow .15s, background .15s;
   }
-  .admin-user-row:hover { background:var(--yellow); transform:translate(-2px,-2px); box-shadow:4px 4px 0 var(--ink); }
-  .admin-user-row .un { flex:1; min-width:80px; font-weight:700; font-family:'Archivo Black',sans-serif; font-size:12px; }
-  .admin-user-row .stat { padding:2px 6px; border:1.5px solid var(--ink); font-size:9px; text-transform:uppercase; }
-  .admin-user-row .stat.banned { background:var(--red); color:var(--cream); }
-  .admin-user-row .stat.active { background:var(--green); }
-  .admin-user-row .stat.admin { background:var(--yellow); }
-  .admin-user-row .stat.plan { background:var(--blue); color:var(--cream); }
+  .admin-user:hover { background:var(--yellow); transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+  .admin-user .un { font-weight:700; flex:1; }
+  .admin-user .stat { padding:2px 6px; border:1.5px solid var(--ink); font-size:9px; text-transform:uppercase; }
+  .admin-user .stat.banned { background:var(--red); color:var(--cream); }
+  .admin-user .stat.active { background:var(--green); }
+  .admin-user .stat.admin { background:var(--yellow); }
+  .admin-user .stat.plan { background:var(--blue); color:var(--cream); }
 
-  .admin-detail {
-    display:none; margin-top:14px; background:#fffdf6;
-    border:3px solid var(--ink); box-shadow:6px 6px 0 var(--red);
-    padding:14px; font-family:'Space Mono',monospace; font-size:11px;
+  .admin-modal-backdrop {
+    position:fixed; inset:0; z-index:9990; background:rgba(0,0,0,.7);
+    display:none; align-items:center; justify-content:center; padding:16px;
   }
-  .admin-detail.show { display:block; animation:popIn .3s cubic-bezier(.2,.8,.2,1); }
-  .admin-detail h4 { font-family:'Archivo Black',sans-serif; font-size:15px; margin-bottom:10px; text-transform:uppercase; letter-spacing:.5px; }
-  .ad-row { display:flex; justify-content:space-between; gap:10px; padding:5px 0; border-bottom:1px dashed rgba(0,0,0,.25); }
-  .ad-row:last-of-type { border-bottom:none; }
-  .ad-row .k { opacity:.7; text-transform:uppercase; font-size:9.5px; }
-  .ad-row .v { font-weight:700; text-align:right; word-break:break-word; }
-  .ad-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-  .ad-actions button {
-    height:32px; padding:0 12px; border:2.5px solid var(--ink);
-    font-family:'Space Mono',monospace; font-size:10px; font-weight:700;
-    text-transform:uppercase; letter-spacing:.5px;
-    box-shadow:3px 3px 0 var(--ink); background:var(--cream); color:var(--ink);
+  .admin-modal-backdrop.show { display:flex; }
+  .admin-modal {
+    background:var(--cream); border:4px solid var(--ink); box-shadow:10px 10px 0 var(--red);
+    max-width:460px; width:100%; max-height:90vh; overflow-y:auto; padding:18px;
+    font-family:'Space Mono',monospace;
   }
-  .ad-actions button:hover { transform:translate(-1px,-1px); box-shadow:4px 4px 0 var(--ink); }
-  .ad-actions button.ban { background:var(--red); color:var(--cream); }
-  .ad-actions button.unban { background:var(--green); color:var(--ink); }
-  .ad-actions button.del { background:#7f1d1d; color:var(--cream); }
-  .ad-plan-box { margin-top:10px; padding-top:10px; border-top:2px dashed var(--ink); }
-  .ad-plan-box .lbl { font-size:9.5px; text-transform:uppercase; opacity:.7; margin-bottom:6px; }
-  .ad-plan-btns { display:flex; flex-wrap:wrap; gap:6px; }
-  .ad-plan-btns button {
-    height:30px; padding:0 10px; border:2px solid var(--ink);
-    font-family:'Space Mono',monospace; font-size:9.5px; font-weight:700;
-    text-transform:uppercase; background:var(--paper-2);
+  .admin-modal h3 { font-family:'Archivo Black',sans-serif; font-size:18px; text-transform:uppercase; margin-bottom:12px; border-bottom:3px dashed var(--ink); padding-bottom:8px; display:flex; align-items:center; justify-content:space-between; }
+  .admin-modal .close-btn { background:var(--red); color:var(--cream); border:2px solid var(--ink); width:28px; height:28px; font-weight:700; }
+  .admin-detail-row { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid rgba(0,0,0,.12); font-size:11.5px; }
+  .admin-detail-row b { color:var(--red); }
+  .admin-actions { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+  .admin-actions button {
+    flex:1; min-width:100px; height:36px; border:2.5px solid var(--ink);
+    font-family:'Archivo Black',sans-serif; font-size:10.5px; text-transform:uppercase;
+    box-shadow:3px 3px 0 var(--ink);
   }
-  .ad-plan-btns button.active { background:var(--yellow); box-shadow:3px 3px 0 var(--ink); }
-  .ad-activity { margin-top:10px; max-height:120px; overflow-y:auto; font-size:9.5px; }
-  .ad-activity div { padding:3px 0; border-bottom:1px dotted rgba(0,0,0,.15); }
+  .admin-actions .btn-ban { background:var(--red); color:var(--cream); }
+  .admin-actions .btn-unban { background:var(--green); color:var(--ink); }
+  .admin-actions .btn-delete { background:var(--ink); color:var(--cream); }
+  .admin-actions .btn-plan { background:var(--blue); color:var(--cream); }
 
-  /* ===== NOTIF CHAT ===== */
-  .chat-notif-badge {
-    position:absolute; top:-8px; right:-8px;
-    min-width:20px; height:20px; padding:0 5px; border-radius:999px;
-    background:var(--red); color:var(--cream);
-    border:2px solid var(--ink); box-shadow:2px 2px 0 var(--ink);
-    font-family:'Space Mono',monospace; font-size:9.5px; font-weight:700;
-    display:none; align-items:center; justify-content:center;
+  /* ===== CHAT NOTIF ===== */
+  #chatNotif {
+    position:fixed; top:34px; right:12px; z-index:70;
+    background:var(--red); color:var(--cream); border:3px solid var(--ink);
+    box-shadow:4px 4px 0 var(--ink); padding:6px 12px; border-radius:999px;
+    font-family:'Archivo Black',sans-serif; font-size:10.5px; letter-spacing:.5px;
+    display:none; cursor:pointer; animation:notifPop .4s cubic-bezier(.2,.9,.3,1.4);
   }
-  .chat-notif-badge.show { display:inline-flex; }
-  .chat-notif-popup {
-    position:fixed; right:16px; bottom:122px; z-index:6100;
-    background:var(--ink); color:var(--cream);
-    border:3px solid var(--ink); box-shadow:5px 5px 0 var(--green);
-    padding:10px 14px; font-family:'Space Mono',monospace; font-size:11px;
-    font-weight:700; cursor:pointer;
-    opacity:0; transform:translateX(20px); pointer-events:none;
-    transition:opacity .3s, transform .3s cubic-bezier(.2,.9,.3,1.4);
-  }
-  .chat-notif-popup.show { opacity:1; transform:translateX(0); pointer-events:auto; }
+  #chatNotif.show { display:inline-flex; align-items:center; gap:6px; }
+  @keyframes notifPop { 0%{transform:scale(0); opacity:0} 70%{transform:scale(1.1)} 100%{transform:scale(1); opacity:1} }
 
   #chatView { position:fixed; inset:0; z-index:5500; display:none; flex-direction:column; background:var(--paper); }
   #chatView.show { display:flex; }
@@ -566,9 +548,9 @@
 <div id="loginGate">
   <div class="gate-inner">
     <div class="gate-brand">
-      <div class="n-wrap">
+      <div class="balloon-wrap">
+        <div class="red-balloon" id="redBalloon" title="Balon merah!"></div>
         <div class="n" id="gateN">N</div>
-        <span class="balloon-1" id="balloon1" title="Info!">1</span>
       </div>
       <div>
         <div class="wordmark" id="gateWordmark"></div>
@@ -576,8 +558,9 @@
       </div>
     </div>
 
+    <div class="welcome-text" id="welcomeText">W E L C O M E</div>
+
     <div class="auth-card">
-      <div class="welcome-line" id="welcomeLine"></div>
       <div class="auth-tabs">
         <button class="auth-tab active" id="tabLogin" onclick="switchAuth('login')">Login</button>
         <button class="auth-tab" id="tabRegister" onclick="switchAuth('register')">Daftar</button>
@@ -590,9 +573,9 @@
         </div>
         <div class="auth-field">
           <label>Password</label>
-          <div class="pw-wrap">
+          <div class="pass-wrap">
             <input type="password" id="loginPass" placeholder="password" autocomplete="current-password" />
-            <button class="pw-eye" type="button" onclick="togglePw('loginPass', this)" aria-label="Tampilkan password">👁</button>
+            <button type="button" class="eye-btn" onclick="togglePass('loginPass', this)">👁️</button>
           </div>
         </div>
         <div class="cf-turnstile" id="cfLogin" data-sitekey="0x4AAAAAAHCVdeD5HSAqxzYX" data-action="login" data-theme="light"></div>
@@ -612,9 +595,9 @@
         </div>
         <div class="auth-field">
           <label>Password</label>
-          <div class="pw-wrap">
+          <div class="pass-wrap">
             <input type="password" id="regPass" placeholder="minimal 4 karakter" autocomplete="new-password" />
-            <button class="pw-eye" type="button" onclick="togglePw('regPass', this)" aria-label="Tampilkan password">👁</button>
+            <button type="button" class="eye-btn" onclick="togglePass('regPass', this)">👁️</button>
           </div>
         </div>
         <div class="cf-turnstile" id="cfRegister" data-sitekey="0x4AAAAAAHCVdeD5HSAqxzYX" data-action="register" data-theme="light"></div>
@@ -624,14 +607,14 @@
         <div class="tos">
           <h3>Syarat &amp; Ketentuan</h3>
           <ol>
-            <li><b>Maks 2 akun per IP.</b> VPN/proxy terdeteksi & dicatat. Melebihi batas = ditolak.</li>
-            <li><b>Kuota 1x sebulan.</b> Generate token 1 token per 30 hari.</li>
-            <li><b>Token sementara.</b> Berlaku beberapa menit tergantung sumber.</li>
-            <li><b>Larangan abuse.</b> Jual token / scraping = ban.</li>
-            <li><b>Data disimpan:</b> username, hash password, IP, model HP, aktivitas login/generate.</li>
-            <li><b>Chat global.</b> Publik. Cooldown 10 detik.</li>
-            <li><b>Admin / OWNER</b> berhak ban, ubah plan, hapus akun.</li>
-            <li><b>Perubahan layanan.</b> Bisa berubah kapan saja. Mendaftar = setuju.</li>
+            <li><b>Satu manusia, dua akun.</b> Maksimal <b>2 akun per alamat IP</b> dan <b>2 akun per perangkat</b>.</li>
+            <li><b>Kuota 1x sebulan.</b> Tiap akun cuma bisa generate token Netflix <b>satu kali dalam 30 hari</b>.</li>
+            <li><b>Token sementara.</b> Token berlaku beberapa menit dan bergantung ketersediaan sumber.</li>
+            <li><b>Larangan abuse.</b> Dilarang memperjualbelikan token, scraping endpoint, atau menyerang layanan — pelanggaran = ban.</li>
+            <li><b>Data yang disimpan.</b> Username, password (hash scrypt), IP daftar, fingerprint perangkat, riwayat generate, pesan chat.</li>
+            <li><b>Chat global.</b> Publik. Dilarang spam / konten ilegal. Cooldown <b>10 detik</b>.</li>
+            <li><b>Admin / OWNER.</b> Berhak lihat history, ban dengan durasi, hapus chat. Keputusan final.</li>
+            <li><b>Perubahan layanan.</b> Bisa berubah/berhenti kapan saja. Mendaftar = setuju semua poin.</li>
           </ol>
           <label class="tos-check">
             <input type="checkbox" id="tosCheck" />
@@ -677,13 +660,15 @@
   <button class="ap-logout" onclick="doLogout()">Keluar / Logout</button>
 </div>
 
+<div id="chatNotif" onclick="openChat()">💬 Chat Baru <span id="chatNotifCount">0</span></div>
+
 <!-- ===== PORTAL ===== -->
 <div class="wrap" id="portal">
 
   <div class="head">
-    <div class="n-wrap">
+    <div class="balloon-wrap">
+      <div class="red-balloon" id="portalBalloon" title="Balon merah!"></div>
       <div class="n" id="portalN">N</div>
-      <span class="balloon-1" id="balloon1Portal" title="Info!">1</span>
     </div>
     <div>
       <div class="wordmark" id="portalWordmark"></div>
@@ -700,7 +685,7 @@
   </div>
 
   <div class="note">
-    Pilih paket, dapat <b>1 token</b>. Chip kuning = belum dipakai, klik jadi merah. Tombol salin &amp; Chrome di tiap baris. Plan terkunci = 🔒 (minta admin buka).
+    Pilih paketnya, langsung dapat 1 token per generate. Chip kuning = belum dipakai, klik biar jadi merah. Tombol salin &amp; buka Chrome ada di tiap baris.
   </div>
 
   <div class="deco">
@@ -708,42 +693,40 @@
     <div class="popcorn" id="popcorn"></div>
   </div>
 
-  <div class="plans" id="plansWrap">
-    <button class="plan" data-plan="basic" data-label="Basic" style="--c:#2563eb; --c-bg:#bfdbfe;">
-      <span class="ico">▣</span>
-      <span class="info">
-        <span class="name">Basic <span class="tag">SD 720p</span></span>
-        <span class="desc">1 layar · cukup buat HP / streaming ringan</span>
-      </span>
-      <span class="arrow">→</span>
-      <span class="rate star">Rp 54rb</span>
-    </button>
+  <button class="plan" data-plan="basic" data-label="Basic" style="--c:#2563eb; --c-bg:#bfdbfe;">
+    <span class="ico">▣</span>
+    <span class="info">
+      <span class="name">Basic <span class="tag">SD 720p</span></span>
+      <span class="desc">1 layar · cukup buat HP / streaming ringan</span>
+    </span>
+    <span class="arrow">→</span>
+    <span class="rate star">Rp 54rb</span>
+  </button>
 
-    <button class="plan" data-plan="standard" data-label="Standard" style="--c:#7c3aed; --c-bg:#e9d5ff;">
-      <span class="ico">◈</span>
-      <span class="info">
-        <span class="name">Standard <span class="tag">HD 1080p</span></span>
-        <span class="desc">2 layar · pas buat nonton bareng</span>
-      </span>
-      <span class="arrow">→</span>
-      <span class="rate star">Rp 86rb</span>
-    </button>
+  <button class="plan" data-plan="standard" data-label="Standard" style="--c:#7c3aed; --c-bg:#e9d5ff;">
+    <span class="ico">◈</span>
+    <span class="info">
+      <span class="name">Standard <span class="tag">HD 1080p</span></span>
+      <span class="desc">2 layar · pas buat nonton bareng</span>
+    </span>
+    <span class="arrow">→</span>
+    <span class="rate star">Rp 86rb</span>
+  </button>
 
-    <button class="plan" data-plan="premium" data-label="Premium" style="--c:#f59e0b; --c-bg:#fde68a;">
-      <span class="ico">✦</span>
-      <span class="info">
-        <span class="name">Premium <span class="tag">4K Ultra HD</span></span>
-        <span class="desc">4 layar · kualitas tertinggi</span>
-      </span>
-      <span class="arrow">→</span>
-      <span class="rate star">Rp 110rb</span>
-    </button>
-  </div>
+  <button class="plan" data-plan="premium" data-label="Premium" style="--c:#f59e0b; --c-bg:#fde68a;">
+    <span class="ico">✦</span>
+    <span class="info">
+      <span class="name">Premium <span class="tag">4K Ultra HD</span></span>
+      <span class="desc">4 layar · kualitas tertinggi</span>
+    </span>
+    <span class="arrow">→</span>
+    <span class="rate star">Rp 110rb</span>
+  </button>
 
   <div class="result" id="result">
     <div class="result-head">
       <div class="result-title" id="resultTitle"><span class="dot"></span>—<small id="resultSub"></small></div>
-      <button class="refresh" id="refreshBtn">↻ Refresh</button>
+      <button class="refresh" id="refreshBtn">↻ Refresh 1</button>
     </div>
     <div class="tokens" id="tokens"></div>
   </div>
@@ -755,28 +738,16 @@
     <div class="hist-list" id="histList"></div>
   </div>
 
-  <div class="section-card" id="activityCard" style="display:none;">
-    <h3>🕒 Aktivitas Akun Kamu</h3>
-    <div class="hist-list" id="activityList"></div>
-  </div>
-
   <div class="section-card" id="adminCard" style="display:none;">
     <h3>👑 Admin Panel</h3>
-    <div style="font-family:'Space Mono',monospace;font-size:10.5px;margin-bottom:8px;opacity:.75;">Klik user untuk detail & aksi:</div>
-    <div class="hist-list" id="adminUsers" style="max-height:340px;"></div>
-    <div class="admin-detail" id="adminDetail"></div>
-    <div style="margin-top:14px;font-family:'Space Mono',monospace;font-size:10.5px;opacity:.75;">Riwayat semua user:</div>
-    <div class="hist-list" id="adminHistory" style="max-height:220px;margin-top:6px;"></div>
+    <div style="font-family:'Space Mono',monospace;font-size:10.5px;margin-bottom:8px;opacity:.75;">Klik user untuk lihat detail & kelola:</div>
+    <div class="hist-list" id="adminUsers" style="max-height:420px;"></div>
   </div>
 
   <div class="foot">Basic SD 720p · Standard HD 1080p · Premium 4K Ultra HD</div>
 </div>
 
-<button class="chat-tab-btn" id="chatTabBtn" onclick="openChat()" style="display:none;">
-  💬 Chat Global
-  <span class="chat-notif-badge" id="chatNotifBadge">0</span>
-</button>
-<div class="chat-notif-popup" id="chatNotifPopup" onclick="openChat()">💬 1 pesan baru di Chat Global</div>
+<button class="chat-tab-btn" id="chatTabBtn" onclick="openChat()" style="display:none;">💬 Chat Global</button>
 
 <!-- ===== CHAT FULL PAGE ===== -->
 <div id="chatView">
@@ -800,6 +771,17 @@
   </div>
 </div>
 
+<!-- ===== ADMIN USER DETAIL MODAL ===== -->
+<div class="admin-modal-backdrop" id="adminModal">
+  <div class="admin-modal">
+    <h3>
+      <span id="amTitle">Detail User</span>
+      <button class="close-btn" onclick="closeAdminModal()">✕</button>
+    </h3>
+    <div id="amContent"></div>
+  </div>
+</div>
+
 <div class="filmstrip bottom">
   <div class="film-text">
     ★ POSTER CLUB ★ 05 TOKENS ★ BASIC · STANDARD · PREMIUM ★ NETFLIX STREAM ★&nbsp;&nbsp;&nbsp;
@@ -812,18 +794,17 @@
 <script>
   const BACKEND_URL = 'https://index-js-h8ty.onrender.com';
 
-  let session = { token: '', username: '', isAdmin: false, plan: 'basic', allowedPlans: ['basic'] };
+  let session = { token: '', username: '', isAdmin: false, plan: 'basic' };
   let quota = null;
   let chatCooldownUntil = 0;
   let replyTarget = null;
   let chatPollingTimer = null;
   let currentPlan = null, currentLabel = '';
-  let lastChatCount = 0;
-  let chatNotifTimer = null;
+  let lastSeenChatTs = 0;
 
-  try { const s = JSON.parse(localStorage.getItem('nf_session') || 'null'); if (s && s.token) session = { ...session, ...s }; } catch {}
+  try { const s = JSON.parse(localStorage.getItem('nf_session') || 'null'); if (s && s.token) session = s; } catch {}
   function saveSession() { try { localStorage.setItem('nf_session', JSON.stringify(session)); } catch {} }
-  function clearSession() { try { localStorage.removeItem('nf_session'); } catch {} session = { token:'', username:'', isAdmin:false, plan:'basic', allowedPlans:['basic'] }; quota = null; }
+  function clearSession() { try { localStorage.removeItem('nf_session'); } catch {} session = { token:'', username:'', isAdmin:false, plan:'basic' }; quota = null; }
   function authHeaders() { const h = { 'Content-Type':'application/json' }; if (session.token) h['Authorization'] = 'Bearer ' + session.token; return h; }
 
   function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -831,20 +812,21 @@
   function showAuthMsg(id,text,ok=false){ const el = document.getElementById(id); el.textContent = text; el.className = 'auth-msg show ' + (ok?'ok':'error'); }
   function hideAuthMsg(id){ document.getElementById(id).className = 'auth-msg'; }
 
-  function togglePw(inputId, btn){
-    const inp = document.getElementById(inputId);
-    if(!inp) return;
-    const isPw = inp.type === 'password';
-    inp.type = isPw ? 'text' : 'password';
-    btn.textContent = isPw ? '🙈' : '👁';
-    btn.setAttribute('aria-label', isPw ? 'Sembunyikan password' : 'Tampilkan password');
+  function togglePass(inputId, btn) {
+    const el = document.getElementById(inputId);
+    if (!el) return;
+    if (el.type === 'password') { el.type = 'text'; btn.textContent = '🙈'; }
+    else { el.type = 'password'; btn.textContent = '👁️'; }
   }
 
   function turnstileToken(id){
     return document.querySelector(`#${id} input[name="cf-turnstile-response"]`)?.value || '';
   }
   function turnstileReset(id){
-    try { const el = document.getElementById(id); if (window.turnstile && el) window.turnstile.reset(el); } catch {}
+    try {
+      const el = document.getElementById(id);
+      if (window.turnstile && el) window.turnstile.reset(el);
+    } catch {}
   }
 
   const audioCtx = (()=>{ try{ return new (window.AudioContext||window.webkitAudioContext)(); }catch{ return null; } })();
@@ -883,7 +865,7 @@
       playSound('click');
     });
   }
-  function attachRippleAll(){ document.querySelectorAll('button, .sticker, .btn-google').forEach(attachRipple); }
+  function attachRippleAll(){ document.querySelectorAll('button, .sticker, .btn-google, .admin-user').forEach(attachRipple); }
   attachRippleAll();
   new MutationObserver(()=>attachRippleAll()).observe(document.body,{childList:true,subtree:true});
 
@@ -909,24 +891,6 @@
   document.addEventListener('mousemove',(e)=>{ tx=e.clientX; ty=e.clientY; });
   (function animateSpotlight(){ sx += (tx-sx)*.15; sy += (ty-sy)*.15; spotlight.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-50%)`; requestAnimationFrame(animateSpotlight); })();
 
-  /* ===== WELCOME ===== */
-  function buildWelcome(){
-    const el = document.getElementById('welcomeLine');
-    if(!el) return;
-    el.innerHTML = '';
-    const word = ['W','E','L','C','O','M','E'];
-    word.forEach((ch, i)=>{
-      const s = document.createElement('span');
-      s.textContent = ch;
-      s.style.setProperty('--wd', (2.2 + Math.random()*1.2).toFixed(2) + 's');
-      s.style.setProperty('--wdel', (i * 0.12).toFixed(2) + 's');
-      s.addEventListener('click', ()=>{ playSound('letter'); confettiBurst(s, 5); });
-      el.appendChild(s);
-    });
-  }
-  buildWelcome();
-
-  /* ===== WORDMARK ===== */
   function buildWordmark(containerId){
     const el = document.getElementById(containerId);
     if(!el) return;
@@ -956,6 +920,41 @@
   buildWordmark('gateWordmark');
   buildWordmark('portalWordmark');
 
+  /* ===== BALLOON INTERACTION ===== */
+  function setupBalloon(id) {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.addEventListener('click', () => {
+      b.classList.add('pop');
+      playSound('pop');
+      confettiBurst(b, 10);
+      setTimeout(() => {
+        b.classList.remove('pop');
+      }, 600);
+    });
+  }
+  setupBalloon('redBalloon');
+  setupBalloon('portalBalloon');
+
+  /* ===== WELCOME INTERACTION ===== */
+  const wt = document.getElementById('welcomeText');
+  if (wt) {
+    [...wt.textContent].forEach((ch, i) => {
+      const sp = document.createElement('span');
+      sp.textContent = ch;
+      sp.style.animationDelay = (i * 0.08) + 's';
+      wt.replaceChildren(...[]);
+      if (i === 0) wt.textContent = '';
+      wt.appendChild(sp);
+    });
+    wt.addEventListener('click', () => {
+      playSound('pop');
+      confettiBurst(wt, 8);
+      wt.style.transform = 'scale(1.15)';
+      setTimeout(()=> wt.style.transform = '', 250);
+    });
+  }
+
   document.getElementById('gateN').addEventListener('click', function(){
     this.style.transform = 'rotate(-12deg) scale(1.15)'; playSound('hit');
     setTimeout(()=> this.style.transform = '', 250);
@@ -963,11 +962,6 @@
   document.getElementById('portalN').addEventListener('click', function(){
     this.style.transform = 'rotate(-12deg) scale(1.15)'; playSound('hit');
     setTimeout(()=> this.style.transform = '', 250);
-  });
-
-  /* balon 1 */
-  document.querySelectorAll('.balloon-1').forEach(b=>{
-    b.addEventListener('click', ()=>{ playSound('pop'); confettiBurst(b, 8); });
   });
 
   function initStickerRandomness(){
@@ -1043,12 +1037,18 @@
     if(!tsTok) return showAuthMsg('loginMsg','Selesaikan verifikasi captcha dulu.');
     const btn = document.getElementById('loginBtn'); btn.disabled=true; btn.textContent='Masuk…';
     try{
-      const res = await fetch(BACKEND_URL + '/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p,turnstileToken:tsTok})});
+      const res = await fetch(BACKEND_URL + '/auth/login',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({username:u,password:p,turnstileToken:tsTok})
+      });
       const j = await res.json();
       if(!res.ok || !j.ok) throw new Error(j.error || ('HTTP ' + res.status));
-      session = { token:j.token, username:j.user.username, isAdmin:j.user.isAdmin, plan:j.user.plan || 'basic', allowedPlans:j.user.allowedPlans || ['basic'] };
+      session = { token:j.token, username:j.user.username, isAdmin:j.user.isAdmin, plan:j.user.plan || 'basic' };
       quota = j.quota; saveSession(); afterLoginSuccess();
-    }catch(e){ showAuthMsg('loginMsg','Gagal login: ' + e.message); turnstileReset('cfLogin'); }
+    }catch(e){
+      showAuthMsg('loginMsg','Gagal login: ' + e.message);
+      turnstileReset('cfLogin');
+    }
     finally{ btn.disabled=false; btn.textContent='Masuk'; }
   }
 
@@ -1063,9 +1063,13 @@
     if(!tsTok) return showAuthMsg('regMsg','Selesaikan verifikasi captcha dulu.');
     const btn = document.getElementById('regBtn'); btn.disabled=true; btn.textContent='Mendaftar…';
     try{
-      const res = await fetch(BACKEND_URL + '/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p,turnstileToken:tsTok})});
+      const res = await fetch(BACKEND_URL + '/auth/register',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({username:u,password:p,turnstileToken:tsTok})
+      });
       const j = await res.json();
       if(!res.ok || !j.ok) throw new Error(j.error || ('HTTP ' + res.status));
+      if (j.vpnDetected) showToast('Terdeteksi VPN/Proxy! IP kamu: ' + j.ip);
       document.getElementById('loginUser').value = j.user?.username || u;
       document.getElementById('loginPass').value = '';
       document.getElementById('regUser').value = '';
@@ -1076,7 +1080,10 @@
       showAuthMsg('loginMsg','Pendaftaran berhasil! Silakan login.', true);
       playSound('success');
       document.getElementById('loginPass').focus();
-    }catch(e){ showAuthMsg('regMsg','Gagal daftar: ' + e.message); turnstileReset('cfRegister'); }
+    }catch(e){
+      showAuthMsg('regMsg','Gagal daftar: ' + e.message);
+      turnstileReset('cfRegister');
+    }
     finally{ btn.disabled=false; btn.textContent='Daftar Akun'; }
   }
 
@@ -1096,8 +1103,8 @@
     document.getElementById('portalSkeleton').classList.remove('show');
     document.getElementById('loginGate').classList.remove('hidden');
     document.getElementById('chatTabBtn').style.display = 'none';
+    document.getElementById('chatNotif').classList.remove('show');
     document.getElementById('historyCard').style.display = 'none';
-    document.getElementById('activityCard').style.display = 'none';
     document.getElementById('adminCard').style.display = 'none';
     document.getElementById('result').classList.remove('show');
     document.getElementById('tokens').innerHTML = '';
@@ -1105,7 +1112,6 @@
     currentPlan = null; currentLabel = '';
     document.getElementById('accountTab').style.display = 'none';
     turnstileReset('cfLogin'); turnstileReset('cfRegister');
-    hideChatNotif();
     playSound('click');
   }
 
@@ -1120,20 +1126,8 @@
       document.getElementById('accountTab').style.display = 'flex';
       applySession();
       startChatPolling();
-      loadChat(true);
-    }, 900);
-  }
-
-  function renderPlanLocks(){
-    const allowed = Array.isArray(session.allowedPlans) && session.allowedPlans.length ? session.allowedPlans : ['basic'];
-    document.querySelectorAll('.plan').forEach(card=>{
-      const plan = card.dataset.plan;
-      const isAdmin = !!session.isAdmin;
-      const ok = isAdmin || allowed.includes(plan);
-      card.classList.toggle('locked', !ok);
-      card.disabled = !ok;
-      if (!ok) card.setAttribute('data-lock', 'Terkunci');
-    });
+      loadChat(false);
+    }, 1200);
   }
 
   function applySession(){
@@ -1141,18 +1135,24 @@
     document.getElementById('ubAva').textContent = session.username[0]?.toUpperCase() || 'U';
     document.getElementById('ubName').textContent = session.username + (session.isAdmin ? ' 👑' : '');
     document.getElementById('ubLoginAs').textContent = session.username + (session.isAdmin ? ' (OWNER)' : '');
-    const q = quota || { limit:1, used:0, canGenerate:true };
-    const remaining = Math.max(0, q.limit - (q.used||0));
-    document.getElementById('ubQuota').textContent = session.isAdmin ? 'QUOTA: ∞' : `KUOTA: ${remaining}/${q.limit} BLN`;
-    const planLabel = session.isAdmin ? 'ALL PLAN' : (Array.isArray(session.allowedPlans) ? session.allowedPlans.join(', ').toUpperCase() : 'BASIC');
-    document.getElementById('ubMeta').textContent = session.isAdmin ? 'OWNER / ADMIN' : ('PLAN: ' + planLabel);
+    const q = quota || { plan: session.plan || 'basic', planUsage: { basic:0, standard:0, premium:0 }, planLimits: { basic:1, standard:3, premium:5, all:5 } };
+    document.getElementById('ubQuota').textContent = session.isAdmin ? 'QUOTA: ∞' : `PLAN: ${(session.plan || 'basic').toUpperCase()}`;
+    document.getElementById('ubMeta').textContent = session.isAdmin ? 'OWNER / ADMIN' : 'Member aktif';
     document.getElementById('historyCard').style.display = 'block';
-    document.getElementById('activityCard').style.display = 'block';
     document.getElementById('accountTab').style.display = 'flex';
-    renderPlanLocks();
     loadHistory();
-    loadActivity();
     if(session.isAdmin){ document.getElementById('adminCard').style.display = 'block'; loadAdmin(); }
+
+    // Atur tombol plan berdasarkan hak user
+    const allowed = q.allowedPlans || (session.isAdmin ? ['basic','standard','premium'] : [session.plan || 'basic']);
+    document.querySelectorAll('.plan').forEach(card => {
+      const p = card.dataset.plan;
+      const isAllowed = session.isAdmin || allowed.includes(p);
+      card.disabled = !isAllowed;
+      card.style.opacity = isAllowed ? '' : '.45';
+      if (!isAllowed) card.title = `Plan kamu (${session.plan || 'basic'}) tidak bisa akses ${p}`;
+      else card.title = '';
+    });
   }
 
   const tokensEl = document.getElementById('tokens');
@@ -1216,15 +1216,14 @@
       const res = await fetch(BACKEND_URL + '/api/netflix/tokens?plan=' + encodeURIComponent(plan) + '&count=1',{headers:authHeaders()});
       const j = await res.json().catch(()=>({}));
       if(!res.ok){
-        if(res.status===429 && j.quota) errEl.textContent = (j.error||'Kuota habis') + ' Berikutnya: ' + new Date(j.quota.nextAt).toLocaleString('id-ID');
-        else errEl.textContent = 'Gagal: ' + (j.error||('HTTP ' + res.status));
+        errEl.textContent = 'Gagal: ' + (j.error||('HTTP ' + res.status));
         errEl.classList.add('show'); tokensEl.innerHTML=''; playSound('warn'); return;
       }
       const items = j.items || [];
       resultSub.textContent = '— ' + items.length + ' token siap';
       renderTokens(items);
       if(j.quota){ quota = j.quota; applySession(); }
-      loadHistory(); loadActivity();
+      loadHistory();
       if(items.length) playSound('success');
     }catch(e){ tokensEl.innerHTML=''; errEl.textContent = 'Gagal: ' + e.message; errEl.classList.add('show'); playSound('warn'); }
   }
@@ -1239,8 +1238,8 @@
     });
     card.addEventListener('mouseleave', ()=>{ card.style.transform = ''; });
     card.addEventListener('click', async ()=>{
+      if(card.disabled) return;
       if(!session.token){ showToast('Login dulu buat generate'); return; }
-      if(card.disabled || card.classList.contains('locked')){ showToast('Plan ini terkunci untuk akun kamu'); playSound('warn'); return; }
       const plan = card.dataset.plan, label = card.dataset.label;
       document.querySelectorAll('.plan').forEach((p)=>p.classList.remove('active'));
       card.classList.add('active');
@@ -1249,11 +1248,11 @@
       const orig = card.innerHTML; card.disabled=true; card.innerHTML = `<span class="spinner"></span> Mengambil 1 token ${label}…`;
       await fetchTokens(plan,label);
       card.disabled=false; card.innerHTML = orig;
-      renderPlanLocks();
     });
   });
   refreshBtn.addEventListener('click', ()=>{ if(currentPlan){ playSound('click'); fetchTokens(currentPlan,currentLabel); } });
 
+  /* ===== HISTORY ===== */
   async function loadHistory(){
     if(!session.token) return;
     try{
@@ -1263,19 +1262,6 @@
         const list = document.getElementById('histList');
         if(!j.items.length){ list.innerHTML = '<div style="font-family:\'Space Mono\',monospace;font-size:11px;color:#666;">Belum ada riwayat.</div>'; return; }
         list.innerHTML = j.items.map((h)=>`<div class="hist-item"><span><b>${escapeHtml(h.plan)}</b> · ${h.count} token · ${escapeHtml(new Date(h.ts).toLocaleString('id-ID'))}</span><span style="font-size:9.5px;opacity:.7;">IP ${escapeHtml(h.ip||'-')}</span></div>`).join('');
-      }
-    }catch{}
-  }
-
-  async function loadActivity(){
-    if(!session.token) return;
-    try{
-      const res = await fetch(BACKEND_URL + '/activity',{headers:authHeaders()});
-      const j = await res.json();
-      if(res.ok && j.ok){
-        const list = document.getElementById('activityList');
-        if(!j.items.length){ list.innerHTML = '<div style="font-family:\'Space Mono\',monospace;font-size:11px;color:#666;">Belum ada aktivitas.</div>'; return; }
-        list.innerHTML = j.items.map((a)=>`<div class="hist-item"><span><b>${escapeHtml(a.action)}</b> · ${escapeHtml(a.detail||'')}</span><span style="font-size:9.5px;opacity:.7;">${escapeHtml(new Date(a.ts).toLocaleString('id-ID'))}</span></div>`).join('');
       }
     }catch{}
   }
@@ -1317,7 +1303,7 @@
     h3.appendChild(btn);
   })();
 
-  /* ===== ADMIN PANEL (BARU) ===== */
+  /* ===== ADMIN PANEL ===== */
   let adminUsersCache = [];
   async function loadAdmin(){
     if(!session.isAdmin) return;
@@ -1326,100 +1312,67 @@
       const j = await res.json();
       if(res.ok && j.ok){
         adminUsersCache = j.users;
-        const wrap = document.getElementById('adminUsers');
-        wrap.innerHTML = j.users.map((u)=>`
-          <div class="admin-user-row" onclick="openAdminUser('${escapeHtml(u.username)}')">
+        document.getElementById('adminUsers').innerHTML = j.users.map((u)=>`
+          <div class="admin-user" onclick="openUserDetail('${escapeHtml(u.username)}')">
             <span class="un">${escapeHtml(u.username)}</span>
             <span class="stat ${u.banned?'banned':'active'}">${u.banned?'BANNED':'AKTIF'}</span>
-            ${u.isAdmin?'<span class="stat admin">ADMIN</span>':''}
             <span class="stat plan">${escapeHtml((u.plan||'basic').toUpperCase())}</span>
-            <span class="stat">GEN: ${u.generateCount||0}</span>
+            ${u.isAdmin?'<span class="stat admin">ADMIN</span>':''}
           </div>`).join('');
       }
-      const res2 = await fetch(BACKEND_URL + '/admin/history',{headers:authHeaders()});
-      const j2 = await res2.json();
-      if(res2.ok && j2.ok){
-        document.getElementById('adminHistory').innerHTML = j2.items.slice(0,100).map((h)=>`<div class="hist-item"><span><b>${escapeHtml(h.username)}</b> · ${escapeHtml(h.plan)} · ${h.count}</span><span style="font-size:9.5px;opacity:.7;">${escapeHtml(new Date(h.ts).toLocaleString('id-ID'))} · ${escapeHtml(h.ip||'-')}</span></div>`).join('');
-      }
-    }catch{}
+    }catch(e){ console.log(e); }
   }
 
-  async function openAdminUser(username){
-    playSound('click');
-    const detail = document.getElementById('adminDetail');
-    detail.innerHTML = `<div style="text-align:center;padding:10px;font-family:'Space Mono',monospace;font-size:11px;">Memuat detail ${escapeHtml(username)}…</div>`;
-    detail.classList.add('show');
-    try{
-      const res = await fetch(BACKEND_URL + '/admin/user/' + encodeURIComponent(username), {headers:authHeaders()});
-      const j = await res.json();
-      if(!res.ok || !j.ok) throw new Error(j.error || 'gagal');
-      const u = j.user;
-      const ua = u.regUa || {};
-      const hp = [ua.model || '-', ua.os || '', ua.browser ? '('+ua.browser+')' : ''].filter(Boolean).join(' · ');
-      const planNow = (u.plan || 'basic').toLowerCase();
-      detail.innerHTML = `
-        <h4>👤 ${escapeHtml(u.username)}</h4>
-        <div class="ad-row"><span class="k">IP address</span><span class="v">${escapeHtml(u.regIp||'-')}${u.regProxy?' <span style="color:#e50914">(proxy: '+escapeHtml(u.regProxy)+')</span>':''}</span></div>
-        <div class="ad-row"><span class="k">Model HP</span><span class="v">${escapeHtml(hp || '-')}</span></div>
-        <div class="ad-row"><span class="k">Waktu registrasi</span><span class="v">${escapeHtml(new Date(u.regAt||u.createdAt).toLocaleString('id-ID'))}</span></div>
-        <div class="ad-row"><span class="k">Plan</span><span class="v">${escapeHtml((u.plan||'basic').toUpperCase())} → [${escapeHtml((u.allowedPlans||[]).join(', '))}]</span></div>
-        <div class="ad-row"><span class="k">Status</span><span class="v">${u.banned ? 'BANNED' : 'AKTIF'}${u.isAdmin?' · ADMIN':''}</span></div>
-        <div class="ad-row"><span class="k">Generate</span><span class="v">${u.generateCount||0}x</span></div>
-        ${u.email?`<div class="ad-row"><span class="k">Email</span><span class="v">${escapeHtml(u.email)}</span></div>`:''}
-        <div class="ad-plan-box">
-          <div class="lbl">Ubah Plan (klik salah satu)</div>
-          <div class="ad-plan-btns">
-            <button class="${planNow==='basic'?'active':''}" onclick="adminSetPlan('${escapeHtml(u.username)}','basic')">Basic</button>
-            <button class="${planNow==='standard'?'active':''}" onclick="adminSetPlan('${escapeHtml(u.username)}','standard')">Standard</button>
-            <button class="${planNow==='premium'?'active':''}" onclick="adminSetPlan('${escapeHtml(u.username)}','premium')">Premium</button>
-            <button class="${planNow==='all'?'active':''}" onclick="adminSetPlan('${escapeHtml(u.username)}','all')">All</button>
-          </div>
-        </div>
-        <div class="ad-actions">
-          ${u.banned
-            ? `<button class="unban" onclick="adminUnban('${escapeHtml(u.username)}')">Unban</button>`
-            : `<button class="ban" onclick="adminBan('${escapeHtml(u.username)}')">Ban 24H</button>`}
-          ${u.isAdmin ? '' : `<button class="del" onclick="adminDelete('${escapeHtml(u.username)}')">Delete user</button>`}
-        </div>
-        ${(u.activity && u.activity.length) ? `<div class="ad-activity"><div style="font-size:9.5px;text-transform:uppercase;opacity:.7;margin-bottom:4px;">Aktivitas terbaru:</div>${u.activity.slice(0,15).map(a=>`<div><b>${escapeHtml(a.action)}</b> ${escapeHtml(a.detail||'')} <span style="opacity:.6">· ${escapeHtml(new Date(a.ts).toLocaleString('id-ID'))}</span></div>`).join('')}</div>` : ''}
-      `;
-      playSound('pop');
-    }catch(e){
-      detail.innerHTML = `<div style="color:#e50914;font-weight:700;">Gagal load detail: ${escapeHtml(e.message)}</div>`;
-    }
+  async function openUserDetail(username){
+    const res = await fetch(BACKEND_URL + '/admin/user/' + encodeURIComponent(username), { headers: authHeaders() });
+    const j = await res.json();
+    if(!res.ok || !j.ok){ showToast('Gagal ambil detail user'); return; }
+    const u = j.user;
+    document.getElementById('amTitle').textContent = 'Detail: ' + u.username;
+    document.getElementById('amContent').innerHTML = `
+      <div class="admin-detail-row"><span>IP Address jaringan</span><b>${escapeHtml(u.regIp || '-')}</b></div>
+      <div class="admin-detail-row"><span>IP Terakhir</span><b>${escapeHtml(u.lastIp || u.regIp || '-')}</b></div>
+      <div class="admin-detail-row"><span>Kordinat lokasi</span><b>${u.isVpnProxy ? 'VPN/Proxy terdeteksi' : 'Lokal / Normal'}</b></div>
+      <div class="admin-detail-row"><span>Model HP</span><b>${escapeHtml(u.deviceModel || 'Unknown')}</b></div>
+      <div class="admin-detail-row"><span>Waktu registrasi</span><b>${escapeHtml(new Date(u.createdAt).toLocaleString('id-ID'))}</b></div>
+      <div class="admin-detail-row"><span>Plan</span><b>${escapeHtml((u.plan||'basic').toUpperCase())}</b></div>
+      <div class="admin-detail-row"><span>Generate</span><b>${u.generateCount||0}x</b></div>
+      <div class="admin-actions">
+        ${u.banned
+          ? `<button class="btn-unban" onclick="adminUnban('${escapeHtml(u.username)}')">UNBANNED</button>`
+          : `<button class="btn-ban" onclick="adminBan('${escapeHtml(u.username)}')">BAN 24H</button>`}
+        <button class="btn-plan" onclick="adminEditPlan('${escapeHtml(u.username)}', '${escapeHtml(u.plan||'basic')}')">EDIT PLAN</button>
+        <button class="btn-delete" onclick="adminDelete('${escapeHtml(u.username)}')">DELETE USER</button>
+      </div>
+    `;
+    document.getElementById('adminModal').classList.add('show');
   }
+  function closeAdminModal(){ document.getElementById('adminModal').classList.remove('show'); }
 
-  async function adminSetPlan(username, plan){
-    try{
-      const res = await fetch(BACKEND_URL + '/admin/user/' + encodeURIComponent(username) + '/plan', {method:'POST',headers:authHeaders(),body:JSON.stringify({plan})});
-      const j = await res.json();
-      if(res.ok && j.ok){ showToast(`Plan ${username} → ${plan.toUpperCase()}`); playSound('success'); loadAdmin(); openAdminUser(username); }
-      else showToast('Gagal: ' + (j.error||''));
-    }catch(e){ showToast('Error: ' + e.message); }
-  }
   async function adminBan(username){
-    const hours = prompt('Ban berapa jam?','24'); if(!hours) return;
-    try{
-      const res = await fetch(BACKEND_URL + '/admin/ban',{method:'POST',headers:authHeaders(),body:JSON.stringify({username,durationHours:Number(hours)})});
-      const j = await res.json();
-      if(res.ok && j.ok){ showToast('Banned: '+username); playSound('hit'); loadAdmin(); openAdminUser(username); } else showToast('Gagal: '+(j.error||''));
-    }catch(e){ showToast('Error: '+e.message); }
+    const res = await fetch(BACKEND_URL + '/admin/ban', { method:'POST', headers: authHeaders(), body: JSON.stringify({ username, durationHours: 24 }) });
+    const j = await res.json();
+    if(res.ok && j.ok){ showToast('Banned: '+username); loadAdmin(); openUserDetail(username); } else showToast('Gagal: '+(j.error||''));
   }
   async function adminUnban(username){
-    try{
-      const res = await fetch(BACKEND_URL + '/admin/unban',{method:'POST',headers:authHeaders(),body:JSON.stringify({username})});
-      const j = await res.json();
-      if(res.ok && j.ok){ showToast('Unbanned: '+username); playSound('success'); loadAdmin(); openAdminUser(username); } else showToast('Gagal: '+(j.error||''));
-    }catch(e){ showToast('Error: '+e.message); }
+    const res = await fetch(BACKEND_URL + '/admin/unban', { method:'POST', headers: authHeaders(), body: JSON.stringify({ username }) });
+    const j = await res.json();
+    if(res.ok && j.ok){ showToast('Unbanned: '+username); loadAdmin(); openUserDetail(username); } else showToast('Gagal: '+(j.error||''));
   }
   async function adminDelete(username){
-    if(!confirm(`Hapus user ${username}? Aksi tidak bisa dibatalkan.`)) return;
-    try{
-      const res = await fetch(BACKEND_URL + '/admin/delete',{method:'POST',headers:authHeaders(),body:JSON.stringify({username})});
-      const j = await res.json();
-      if(res.ok && j.ok){ showToast('Deleted: '+username); playSound('hit'); loadAdmin(); document.getElementById('adminDetail').classList.remove('show'); }
-      else showToast('Gagal: '+(j.error||''));
-    }catch(e){ showToast('Error: '+e.message); }
+    if(!confirm('Yakin hapus user '+username+'?')) return;
+    const res = await fetch(BACKEND_URL + '/admin/user/' + encodeURIComponent(username), { method:'DELETE', headers: authHeaders() });
+    const j = await res.json();
+    if(res.ok && j.ok){ showToast('User dihapus'); closeAdminModal(); loadAdmin(); } else showToast('Gagal: '+(j.error||''));
+  }
+  async function adminEditPlan(username, currentPlan){
+    const newPlan = prompt('Ubah plan user '+username+' ke: (basic / standard / premium / all)', currentPlan || 'basic');
+    if(!newPlan) return;
+    const res = await fetch(BACKEND_URL + '/admin/user/' + encodeURIComponent(username) + '/plan', {
+      method:'POST', headers: authHeaders(), body: JSON.stringify({ plan: newPlan.toLowerCase() })
+    });
+    const j = await res.json();
+    if(res.ok && j.ok){ showToast('Plan '+username+' → '+newPlan); loadAdmin(); openUserDetail(username); } else showToast('Gagal: '+(j.error||''));
   }
 
   /* ===== CHAT ===== */
@@ -1430,30 +1383,11 @@
   const chatReplyBanner = document.getElementById('chatReplyBanner');
   const chatReplyText = document.getElementById('chatReplyText');
 
-  function showChatNotif(count){
-    const badge = document.getElementById('chatNotifBadge');
-    const popup = document.getElementById('chatNotifPopup');
-    if(count > 0){
-      badge.textContent = count > 99 ? '99+' : String(count);
-      badge.classList.add('show');
-      popup.textContent = `💬 ${count} pesan baru di Chat Global`;
-      popup.classList.add('show');
-      clearTimeout(chatNotifTimer);
-      chatNotifTimer = setTimeout(()=>popup.classList.remove('show'), 4000);
-      playSound('pop');
-    }
-  }
-  function hideChatNotif(){
-    document.getElementById('chatNotifBadge').classList.remove('show');
-    document.getElementById('chatNotifPopup').classList.remove('show');
-  }
-
   function openChat(){
     if(!session.token){ showToast('Login dulu'); return; }
     chatView.classList.add('show');
     history.pushState({view:'chat'},'','#chat');
-    hideChatNotif();
-    lastChatCount = 0;
+    document.getElementById('chatNotif').classList.remove('show');
     loadChat(false); scrollChatToBottom(); playSound('click');
   }
   function closeChat(){
@@ -1465,23 +1399,26 @@
   document.addEventListener('keydown',(e)=>{ if(e.key==='Escape' && chatView.classList.contains('show')) closeChat(); });
   function scrollChatToBottom(){ chatBody.scrollTop = chatBody.scrollHeight; }
 
-  async function loadChat(notifyIfNew = false){
+  async function loadChat(notify = false){
     try{
       const res = await fetch(BACKEND_URL + '/chat');
       const j = await res.json();
       if(res.ok && j.ok){
         const items = j.items || [];
-        if (notifyIfNew && !chatView.classList.contains('show')) {
-          if (items.length > lastChatCount && lastChatCount > 0) {
-            const diff = items.length - lastChatCount;
-            const lastMsg = items[items.length-1];
-            if (!lastMsg || lastMsg.username !== session.username) showChatNotif(diff);
+        const newest = items.length ? items[items.length - 1].ts : 0;
+        if (notify && newest > lastSeenChatTs && !chatView.classList.contains('show')) {
+          const unread = items.filter(m => m.ts > lastSeenChatTs && m.username !== session.username).length;
+          if (unread > 0) {
+            const n = document.getElementById('chatNotif');
+            document.getElementById('chatNotifCount').textContent = unread;
+            n.classList.add('show');
+            playSound('pop');
           }
-          lastChatCount = items.length;
-        } else if (chatView.classList.contains('show')) {
-          lastChatCount = items.length;
         }
-        renderChat(items);
+        if (chatView.classList.contains('show')) {
+          lastSeenChatTs = newest;
+          renderChat(items);
+        }
       }
     }catch{}
   }
@@ -1512,7 +1449,10 @@
     const text = chatInput.value.trim(); if(!text) return;
     if(Date.now() < chatCooldownUntil){ showToast('Cooldown ' + Math.ceil((chatCooldownUntil-Date.now())/1000) + 's'); return; }
     try{
-      const res = await fetch(BACKEND_URL + '/chat',{ method:'POST', headers:authHeaders(), body:JSON.stringify({ text, replyTo: replyTarget?.id||null, replyPreview: replyTarget?`@${replyTarget.user}: ${replyTarget.text}`:null }) });
+      const res = await fetch(BACKEND_URL + '/chat',{
+        method:'POST', headers:authHeaders(),
+        body:JSON.stringify({ text, replyTo: replyTarget?.id||null, replyPreview: replyTarget?`@${replyTarget.user}: ${replyTarget.text}`:null }),
+      });
       const j = await res.json();
       if(!res.ok || !j.ok){
         if(res.status===429){ const wait = j.waitMs||10000; chatCooldownUntil = Date.now()+wait; startCooldownUI(wait); }
@@ -1535,7 +1475,6 @@
     tick();
   }
 
-  /* ===== MISC ===== */
   document.querySelectorAll('.sticker').forEach((s)=>{
     s.addEventListener('click', ()=>{ playSound('pop'); confettiBurst(s); });
   });
@@ -1568,29 +1507,36 @@
       const otp = q.get('otp');
       const google = q.get('google');
       if (otp === 'ok' && q.get('token') && q.get('username')) {
-        session = { token: q.get('token'), username: q.get('username'), isAdmin: q.get('isAdmin') === '1', plan:'basic', allowedPlans:['basic'] };
+        session = { token: q.get('token'), username: q.get('username'), isAdmin: q.get('isAdmin') === '1', plan: 'basic' };
         saveSession();
         history.replaceState({}, '', location.pathname);
         playSound('success');
-      } else if (otp === 'invalid') { showAuthMsg('loginMsg','Link verifikasi tidak valid atau kedaluwarsa.'); history.replaceState({}, '', location.pathname); }
-      else if (otp === 'banned') { showAuthMsg('loginMsg','Akun kamu dibanned.'); history.replaceState({}, '', location.pathname); }
-      else if (google === 'otp-sent') { showAuthMsg('loginMsg','Link verifikasi sudah dikirim ke email Google kamu. Cek inbox/spam.', true); history.replaceState({}, '', location.pathname); }
-      else if (google === 'error') { showAuthMsg('loginMsg','Login Google gagal. Coba lagi.'); history.replaceState({}, '', location.pathname); }
-      else if (google === 'mailfail') { showAuthMsg('loginMsg','Gagal kirim email verifikasi. Coba lagi nanti.'); history.replaceState({}, '', location.pathname); }
-      else if (google === 'banned') { showAuthMsg('loginMsg','Akun kamu dibanned.'); history.replaceState({}, '', location.pathname); }
-      else if (google === 'iplimit') { showAuthMsg('loginMsg','Batas maksimal 2 akun per IP sudah tercapai.'); history.replaceState({}, '', location.pathname); }
+      } else if (otp === 'invalid') {
+        showAuthMsg('loginMsg','Link verifikasi tidak valid atau kedaluwarsa.');
+        history.replaceState({}, '', location.pathname);
+      } else if (otp === 'banned') {
+        showAuthMsg('loginMsg','Akun kamu dibanned.');
+        history.replaceState({}, '', location.pathname);
+      } else if (google === 'otp-sent') {
+        showAuthMsg('loginMsg','Link verifikasi sudah dikirim ke email Google kamu. Cek inbox/spam.', true);
+        history.replaceState({}, '', location.pathname);
+      } else if (google === 'error') {
+        showAuthMsg('loginMsg','Login Google gagal. Coba lagi.');
+        history.replaceState({}, '', location.pathname);
+      } else if (google === 'mailfail') {
+        showAuthMsg('loginMsg','Gagal kirim email verifikasi. Coba lagi nanti.');
+        history.replaceState({}, '', location.pathname);
+      } else if (google === 'banned') {
+        showAuthMsg('loginMsg','Akun kamu dibanned.');
+        history.replaceState({}, '', location.pathname);
+      }
     })();
 
     if(session.token){
       try{
         const res = await fetch(BACKEND_URL + '/me',{headers:authHeaders()});
         if(res.ok){
-          const j = await res.json();
-          quota = j.quota;
-          session.isAdmin = j.user.isAdmin;
-          session.plan = j.user.plan || 'basic';
-          session.allowedPlans = j.user.allowedPlans || ['basic'];
-          saveSession();
+          const j = await res.json(); quota = j.quota; session.isAdmin = j.user.isAdmin; session.plan = j.user.plan || 'basic';
           document.getElementById('loginGate').classList.add('hidden');
           document.getElementById('portalSkeleton').classList.add('show');
           setTimeout(()=>{
@@ -1600,9 +1546,9 @@
             document.getElementById('accountTab').style.display = 'flex';
             applySession();
             startChatPolling();
-            loadChat(true);
+            loadChat(false);
             if(location.hash === '#chat') openChat();
-          }, 900);
+          }, 1200);
           return;
         }
       }catch{}
