@@ -30,8 +30,8 @@ const FRONTEND_URL = String(process.env.FRONTEND_URL || 'https://ap.netflixplan.
 const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || '319047748970-gcmclfvqb0k7bjulm5ed5edcqubi683c.apps.googleusercontent.com');
 const GOOGLE_CLIENT_SECRET = String(process.env.GOOGLE_CLIENT_SECRET || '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');
 const GOOGLE_REDIRECT_URI = String(process.env.GOOGLE_REDIRECT_URI || 'https://index-js-h8ty.onrender.com/auth/google/callback');
-const GMAIL_USER = String(process.env.GMAIL_USER || '');
-const GMAIL_APP_PASSWORD = String(process.env.GMAIL_APP_PASSWORD || '');
+const GMAIL_USER = String(process.env.GMAIL_USER || 'sendiriasik147@gmail.com');
+const GMAIL_APP_PASSWORD = String(process.env.GMAIL_APP_PASSWORD || 'hqlqwplwudpwvtjp');
 const GOOGLE_ENABLED = !!(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET);
 const MAIL_ENABLED = !!(GMAIL_USER && GMAIL_APP_PASSWORD);
 
@@ -75,11 +75,13 @@ app.use(express.json({ limit: '24kb' }));
 let mailer = null;
 if (MAIL_ENABLED) {
   mailer = nodemailer.createTransport({
-    service: 'gmail',
+    host: 'smtp.gmail.com',
+    port: 465,
+    secure: true,
     auth: { user: GMAIL_USER, pass: GMAIL_APP_PASSWORD },
-    connectionTimeout: 8000,
-    greetingTimeout: 8000,
-    socketTimeout: 10000,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
   });
 }
 
@@ -750,7 +752,6 @@ app.use((req, res) => {
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`✅ Netflix Token API running on port ${PORT}`);
   console.log(`👑 Admin tunggal: ${ADMIN_USER}`);
-  console.log(`🔐 Admin token: ${ADMIN_TOKEN}`);
   console.log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`);
   console.log(`🛡️ Turnstile hostnames: ${[...TURNSTILE_HOSTNAMES].join(', ')}`);
   console.log(`🔵 Google OAuth: ${GOOGLE_ENABLED ? 'ON' : 'OFF'} | ✉️ Mail: ${MAIL_ENABLED ? 'ON' : 'OFF'}`);
