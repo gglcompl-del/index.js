@@ -17,6 +17,13 @@ const ADMIN_PASS = String(process.env.ADMIN_PASS || 'Dhafa1234@');
 const ADMIN_TOKEN = String(process.env.ADMIN_TOKEN || ('adm_' + crypto.randomBytes(16).toString('hex')));
 const RESERVED_NAMES = new Set([ADMIN_USER, 'owner', 'admin', 'administrator', 'root', 'system', 'support', 'moderator']);
 
+/* ===== TURNSTILE ===== */
+const TURNSTILE_SECRET = String(process.env.TURNSTILE_SECRET || '0x4AAAAAAHCVdcIsIYEUfDcKGAHV3cGNRiw');
+const TURNSTILE_HOSTNAMES = new Set(
+  String(process.env.TURNSTILE_HOSTNAMES || 'netflixplan.us.ci,www.netflixplan.us.ci,index-js-h8ty.onrender.com')
+    .split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+);
+
 /* ===== CONFIG ===== */
 const PLANS = ['basic', 'standard', 'premium'];
 const MAX_TOKENS = 10;
@@ -26,10 +33,10 @@ const GENERATE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 const CHAT_COOLDOWN_MS = 10 * 1000;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-/* Allowed origins (frontend lo) */
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || [
   'https://netflixplan.us.ci',
   'https://www.netflixplan.us.ci',
+  'https://misty-recipe-ca6e.sendiriasik147.workers.dev',
   'http://localhost:3000',
   'http://localhost:25571',
   'http://127.0.0.1:5500',
@@ -50,7 +57,6 @@ app.use(express.json({ limit: '24kb' }));
    HELPER
    ===================================================================== */
 function getClientIp(req) {
-  // Kalau lewat Cloudflare, cf-connecting-ip = IP asli user
   const cf = req.headers['cf-connecting-ip'];
   if (cf) return String(cf).trim();
   const xff = req.headers['x-forwarded-for'];
@@ -65,6 +71,40 @@ function isOriginAllowed(origin) {
     const host = new URL(origin).hostname;
     return ALLOWED_ORIGIN_PATTERNS.some(rx => rx.test(host));
   } catch { return false; }
+}
+
+/* ===== TURNSTILE VERIFY (canonical siteverify) ===== */
+async function verifyTurnstile(req, token, expectedAction) {
+  if (typeof token !== 'string' || token.length === 0 || token.length > 2048) {
+    return { ok: false, error: 'Verifikasi captcha wajib.' };
+  }
+  if (!TURNSTILE_SECRET) return { ok: true }; // dev fallback
+  try {
+    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      signal: AbortSignal.timeout(10_000),
+      body: new URLSearchParams({
+        secret: TURNSTILE_SECRET,
+        response: token,
+        remoteip: getClientIp(req),
+      }),
+    });
+    if (!r.ok) return { ok: false, error: 'Verifikasi captcha gagal.' };
+    const result = await r.json();
+    if (!result.success) return { ok: false, error: 'Verifikasi captcha gagal.' };
+    if (expectedAction && result.action && result.action !== expectedAction) {
+      return { ok: false, error: 'Verifikasi captcha gagal.' };
+    }
+    const host = String(result.hostname || '').toLowerCase();
+    const isLocal = host === 'localhost' || host === '127.0.0.1';
+    if (!isLocal && !TURNSTILE_HOSTNAMES.has(host)) {
+      return { ok: false, error: 'Verifikasi captcha gagal.' };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Verifikasi captcha error.' };
+  }
 }
 
 /* =====================================================================
@@ -116,7 +156,6 @@ function globalGuard(req, res, next) {
   if (hits.size > 10000) {
     for (const [k, v] of hits) if (v.every((t) => now - t > WINDOW_MS)) hits.delete(k);
   }
-
   if (arr.length > 100) {
     blockIp(ip, 'global rate limit (>100 req/min)');
     return res.status(429).json({ ok: false, error: 'Terlalu banyak request.' });
@@ -151,7 +190,6 @@ app.use((req, res, next) => {
   const referer = String(req.headers.referer || '');
   const isApi = req.path.startsWith('/api') || req.path.startsWith('/admin') || req.path.startsWith('/auth') || req.path.startsWith('/history') || req.path.startsWith('/chat') || req.path === '/me';
 
-  // OPTIONS preflight
   if (req.method === 'OPTIONS') {
     if (isOriginAllowed(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
@@ -170,18 +208,16 @@ app.use((req, res, next) => {
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
   } else if (origin && !isOriginAllowed(origin)) {
-    // Origin asing — tolak kalau bukan request publik health
     if (isApi) {
       blockIp(getClientIp(req), `bad origin: ${origin}`);
       return res.status(403).json({ ok: false, error: 'Akses ditolak.' });
     }
   }
 
-  // Referer check untuk endpoint sensitif (kalau ada referer tapi bukan domain kita)
   if (isApi && referer) {
     try {
       const refHost = new URL(referer).hostname;
-      const ok = ALLOWED_ORIGINS.some(o => new URL(o).hostname === refHost)
+      const ok = ALLOWED_ORIGINS.some(o => { try { return new URL(o).hostname === refHost; } catch { return false; } })
         || ALLOWED_ORIGIN_PATTERNS.some(rx => rx.test(refHost));
       if (!ok) {
         blockIp(getClientIp(req), `bad referer: ${referer}`);
@@ -214,19 +250,16 @@ app.use((req, res, next) => {
   const uaLower = ua.toLowerCase();
   const method = req.method;
 
-  // 1) Honeypot — akses langsung → block max
   if (HONEYPOT_PATHS.some((h) => p === h || p.startsWith(h + '/'))) {
     blockIp(ip, `honeypot ${p}`, BLOCK_STEPS.length - 1);
     return res.status(403).json({ ok: false, error: 'Ditolak.' });
   }
 
-  // 2) Path traversal / injection attempt
   if (p.includes('..') || p.includes('%2e%2e') || p.includes('%00') || p.includes('\0')) {
     blockIp(ip, `path traversal ${p}`, 2);
     return res.status(400).json({ ok: false, error: 'Bad request.' });
   }
 
-  // 3) UA kosong / mencurigakan ke endpoint sensitif
   const isSensitive = p.startsWith('/api/') || p.startsWith('/admin') || p.startsWith('/auth') || p === '/me' || p === '/history' || p.startsWith('/chat');
   if (isSensitive) {
     if (!ua || uaLower.length < 10) {
@@ -237,23 +270,19 @@ app.use((req, res, next) => {
       blockIp(ip, `scraper UA: ${ua.slice(0, 40)}`, 1);
       return res.status(403).json({ ok: false, error: 'Ditolak.' });
     }
-    // Browser wajib kirim accept-language
     if (!req.headers['accept-language']) {
       blockIp(ip, 'missing accept-language', 0);
       return res.status(403).json({ ok: false, error: 'Ditolak.' });
     }
   }
 
-  // 4) Cek indikasi bypass langsung ke Render (harusnya lewat Cloudflare)
   const host = String(req.headers.host || '');
   const viaCF = !!req.headers['cf-connecting-ip'];
   if (isSensitive && host.endsWith('.onrender.com') && !viaCF) {
-    // request langsung ke onrender tanpa lewat CF → block
     blockIp(ip, `direct origin access ${host}`, 2);
     return res.status(403).json({ ok: false, error: 'Ditolak.' });
   }
 
-  // 5) Block method aneh ke endpoint sensitif
   if (isSensitive && !['GET', 'POST', 'OPTIONS'].includes(method)) {
     blockIp(ip, `weird method ${method}`, 1);
     return res.status(405).json({ ok: false, error: 'Method not allowed.' });
@@ -283,7 +312,7 @@ function saveDb() {
   } catch (e) { console.log('DB save fail:', e.message); }
 }
 
-/* ===== PASSWORD HASH: scrypt + salt per user, fallback sha256 lama ===== */
+/* ===== PASSWORD: scrypt + fallback legacy ===== */
 function hashPassLegacy(p) {
   return crypto.createHash('sha256').update(String(p) + '::netflixpool').digest('hex');
 }
@@ -296,9 +325,8 @@ function verifyPass(p, stored) {
   if (stored.startsWith('scrypt$')) {
     const [, salt, hash] = stored.split('$');
     const derived = crypto.scryptSync(String(p), salt, 32).toString('hex');
-    return crypto.timingSafeEqual(Buffer.from(derived, 'hex'), Buffer.from(hash, 'hex'));
+    try { return crypto.timingSafeEqual(Buffer.from(derived, 'hex'), Buffer.from(hash, 'hex')); } catch { return false; }
   }
-  // legacy sha256
   return stored === hashPassLegacy(p);
 }
 
@@ -344,7 +372,6 @@ function deviceFingerprint(req) {
   return crypto.createHash('sha1').update([ua, lang, enc, plat].join('|')).digest('hex');
 }
 
-/* ===== SESSION dengan expiry ===== */
 function createSession(username) {
   const token = crypto.randomBytes(32).toString('hex');
   db.sessions[token] = { username, createdAt: Date.now(), expiresAt: Date.now() + SESSION_TTL_MS };
@@ -356,17 +383,13 @@ function authUser(req) {
   if (!token) return null;
   const s = db.sessions[token];
   if (!s) return null;
-  // backward compat: kalau string lama
   const username = typeof s === 'string' ? s : s.username;
   const expiresAt = typeof s === 'string' ? 0 : s.expiresAt;
-  if (expiresAt && Date.now() > expiresAt) {
-    delete db.sessions[token]; saveDb(); return null;
-  }
+  if (expiresAt && Date.now() > expiresAt) { delete db.sessions[token]; saveDb(); return null; }
   const user = db.users.find((u) => u.username === username);
   if (!user) return null;
   return { user, token };
 }
-
 function isAdmin(req) {
   const t = String(req.headers['x-admin-token'] || '');
   if (t && t === ADMIN_TOKEN) return true;
@@ -388,7 +411,7 @@ function quotaInfo(user) {
   return { limit: 1, used: user.generateCount || 0, lastGenerateAt: user.lastGenerateAt || 0, nextAt: canGenerate ? 0 : nextAt, canGenerate, windowDays: 30 };
 }
 
-/* ===== UPSTREAM (server-only, tidak pernah diekspos) ===== */
+/* ===== UPSTREAM (server-only) ===== */
 function extractToken(url) {
   if (!url) return '';
   const m = String(url).match(/nftoken=([^&]+)/i);
@@ -445,8 +468,13 @@ const tokenLimiter = makeLimiter(15, 60 * 1000, true);
 const chatLimiter = makeLimiter(25, 60 * 1000, false);
 const adminLimiter = makeLimiter(50, 60 * 1000, true);
 
-app.post('/auth/register', authLimiter, (req, res) => {
-  const { username, password } = req.body || {};
+app.post('/auth/register', authLimiter, async (req, res) => {
+  const { username, password, turnstileToken } = req.body || {};
+  const ts = await verifyTurnstile(req, turnstileToken, 'register');
+  if (!ts.ok) {
+    recordOffense(getClientIp(req), 'turnstile fail register');
+    return res.status(403).json({ ok: false, error: ts.error });
+  }
   if (!username || !password) return res.status(400).json({ ok: false, error: 'username & password wajib' });
   const uname = String(username).trim().toLowerCase();
   if (!/^[a-z0-9_]{3,20}$/.test(uname)) return res.status(400).json({ ok: false, error: 'username 3-20 huruf/angka/_' });
@@ -472,18 +500,21 @@ app.post('/auth/register', authLimiter, (req, res) => {
   res.json({ ok: true, user: { username: user.username, createdAt: user.createdAt, isAdmin: user.isAdmin }, token, quota: quotaInfo(user) });
 });
 
-app.post('/auth/login', authLimiter, (req, res) => {
-  const { username, password } = req.body || {};
+app.post('/auth/login', authLimiter, async (req, res) => {
+  const { username, password, turnstileToken } = req.body || {};
+  const ts = await verifyTurnstile(req, turnstileToken, 'login');
+  if (!ts.ok) {
+    recordOffense(getClientIp(req), 'turnstile fail login');
+    return res.status(403).json({ ok: false, error: ts.error });
+  }
   if (!username || !password) return res.status(400).json({ ok: false, error: 'username & password wajib' });
   const uname = String(username).trim().toLowerCase();
   const user = db.users.find((u) => u.username === uname);
   if (!user || !verifyPass(password, user.pass)) {
-    // brute-force detection: catat percobaan gagal
     recordOffense(getClientIp(req), `failed login: ${uname}`);
     return res.status(401).json({ ok: false, error: 'username atau password salah' });
   }
   if (userBanned(user)) return res.status(403).json({ ok: false, error: 'akun dibanned', banUntil: user.banUntil });
-  // upgrade hash lama ke scrypt
   if (user.pass && !user.pass.startsWith('scrypt$')) {
     user.pass = hashPassStrong(password);
   }
@@ -618,7 +649,6 @@ app.post('/admin/unban', adminLimiter, (req, res) => {
   res.json({ ok: true, username: user.username });
 });
 
-/* 404 fallback — banyak 404 dari IP sama → block */
 app.use((req, res) => {
   const ip = getClientIp(req);
   recordOffense(ip, '404 ' + req.path);
@@ -630,6 +660,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`👑 Admin tunggal: ${ADMIN_USER}`);
   console.log(`🔐 Admin token: ${ADMIN_TOKEN}`);
   console.log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`);
+  console.log(`🛡️ Turnstile hostnames: ${[...TURNSTILE_HOSTNAMES].join(', ')}`);
 });
 server.headersTimeout = 20_000;
 server.requestTimeout = 30_000;
