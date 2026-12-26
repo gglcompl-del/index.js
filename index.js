@@ -15,47 +15,78 @@ const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Geck
 const ADMIN_USER = String(process.env.ADMIN_USER || 'zyyy').toLowerCase();
 const ADMIN_PASS = String(process.env.ADMIN_PASS || 'Dhafa1234@');
 const ADMIN_TOKEN = String(process.env.ADMIN_TOKEN || ('adm_' + crypto.randomBytes(16).toString('hex')));
-const RESERVED_NAMES = new Set([ADMIN_USER, 'owner', 'admin', 'administrator', 'root', 'system']);
+const RESERVED_NAMES = new Set([ADMIN_USER, 'owner', 'admin', 'administrator', 'root', 'system', 'support', 'moderator']);
 
+/* ===== CONFIG ===== */
 const PLANS = ['basic', 'standard', 'premium'];
 const MAX_TOKENS = 10;
 const MAX_ACCOUNTS_PER_IP = 2;
 const MAX_ACCOUNTS_PER_DEVICE = 2;
 const GENERATE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 const CHAT_COOLDOWN_MS = 10 * 1000;
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/* Allowed origins (frontend lo) */
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || [
+  'https://netflixplan.us.ci',
+  'https://www.netflixplan.us.ci',
+  'http://localhost:3000',
+  'http://localhost:25571',
+  'http://127.0.0.1:5500',
+].join(',')).split(',').map(s => s.trim()).filter(Boolean);
+
+const ALLOWED_ORIGIN_PATTERNS = [
+  /\.pages\.dev$/,
+  /\.workers\.dev$/,
+];
 
 const DB_FILE = process.env.DB_FILE || path.resolve('./db.json');
 const app = express();
 app.set('trust proxy', true);
 app.disable('x-powered-by');
-app.use(cors({ origin: true, methods: ['GET', 'POST'], allowedHeaders: ['Content-Type', 'Authorization', 'x-admin-token'] }));
-app.use(express.json({ limit: '32kb' }));
+app.use(express.json({ limit: '24kb' }));
 
 /* =====================================================================
-   ANTI-DDOS / ANTI-BOT / ANTI-SCRAPER
+   HELPER
    ===================================================================== */
-const WINDOW_MS = 60 * 1000;
-const hits = new Map();            // ip -> [timestamps]
-const blocked = new Map();         // ip -> { until, level, reason }
-const offenders = [];              // log pelanggaran (ringkas)
-
-const BLOCK_STEPS = [
-  15 * 60 * 1000,          // 15m
-  60 * 60 * 1000,          // 1h
-  6 * 60 * 60 * 1000,      // 6h
-  24 * 60 * 60 * 1000,     // 24h
-  7 * 24 * 60 * 60 * 1000, // 7d
-];
-
 function getClientIp(req) {
+  // Kalau lewat Cloudflare, cf-connecting-ip = IP asli user
+  const cf = req.headers['cf-connecting-ip'];
+  if (cf) return String(cf).trim();
   const xff = req.headers['x-forwarded-for'];
   let ip = xff ? String(xff).split(',')[0].trim() : (req.ip || req.socket.remoteAddress || '');
   return (ip.replace(/^::ffff:/, '') || 'unknown');
 }
 
+function isOriginAllowed(origin) {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
+  try {
+    const host = new URL(origin).hostname;
+    return ALLOWED_ORIGIN_PATTERNS.some(rx => rx.test(host));
+  } catch { return false; }
+}
+
+/* =====================================================================
+   ANTI-DDOS / ANTI-BOT / ANTI-SCRAPER
+   ===================================================================== */
+const WINDOW_MS = 60 * 1000;
+const hits = new Map();
+const blocked = new Map();
+const offenders = [];
+
+const BLOCK_STEPS = [
+  15 * 60 * 1000,
+  60 * 60 * 1000,
+  6 * 60 * 60 * 1000,
+  24 * 60 * 60 * 1000,
+  7 * 24 * 60 * 60 * 1000,
+];
+
 function recordOffense(ip, reason) {
   offenders.push({ ts: Date.now(), ip, reason });
-  if (offenders.length > 1000) offenders.shift();
+  if (offenders.length > 2000) offenders.shift();
+  console.log(`[OFFENSE] ${ip} → ${reason}`);
 }
 
 function blockIp(ip, reason, immediateLevel = null) {
@@ -73,75 +104,161 @@ function isBlocked(ip) {
   return true;
 }
 
-/* Global rate limiter per IP: default 120 req/min */
 function globalGuard(req, res, next) {
   const ip = getClientIp(req);
-  if (isBlocked(ip)) return res.status(403).json({ ok: false, error: 'IP kamu diblokir sementara karena aktivitas mencurigakan.' });
+  if (isBlocked(ip)) return res.status(403).json({ ok: false, error: 'Akses ditolak.' });
 
   const now = Date.now();
   let arr = hits.get(ip) || [];
   arr = arr.filter((t) => now - t < WINDOW_MS);
   arr.push(now);
   hits.set(ip, arr);
-  if (hits.size > 5000) {
+  if (hits.size > 10000) {
     for (const [k, v] of hits) if (v.every((t) => now - t > WINDOW_MS)) hits.delete(k);
   }
 
-  if (arr.length > 120) {
-    blockIp(ip, 'global rate limit (>120 req/min)');
-    return res.status(429).json({ ok: false, error: 'Terlalu banyak request. IP diblokir sementara.' });
+  if (arr.length > 100) {
+    blockIp(ip, 'global rate limit (>100 req/min)');
+    return res.status(429).json({ ok: false, error: 'Terlalu banyak request.' });
   }
   next();
 }
 
-/* Per-endpoint limiter */
 function makeLimiter(max, windowMs, blockOnExceed = true) {
   const store = new Map();
   return function limiter(req, res, next) {
     const ip = getClientIp(req);
-    if (isBlocked(ip)) return res.status(403).json({ ok: false, error: 'IP diblokir sementara.' });
+    if (isBlocked(ip)) return res.status(403).json({ ok: false, error: 'Akses ditolak.' });
     const now = Date.now();
     let arr = store.get(ip) || [];
     arr = arr.filter((t) => now - t < windowMs);
     arr.push(now);
     store.set(ip, arr);
-    if (store.size > 5000) for (const [k, v] of store) if (v.every((t) => now - t > windowMs)) store.delete(k);
+    if (store.size > 10000) for (const [k, v] of store) if (v.every((t) => now - t > windowMs)) store.delete(k);
     if (arr.length > max) {
       if (blockOnExceed) blockIp(ip, `rate limit ${req.method} ${req.path}`);
-      return res.status(429).json({ ok: false, error: 'Terlalu banyak request. Coba lagi nanti.' });
+      return res.status(429).json({ ok: false, error: 'Terlalu banyak request.' });
     }
     next();
   };
 }
 
-app.use(globalGuard);
+/* =====================================================================
+   CORS STRICT + ORIGIN LOCK
+   ===================================================================== */
+app.use((req, res, next) => {
+  const origin = String(req.headers.origin || '');
+  const referer = String(req.headers.referer || '');
+  const isApi = req.path.startsWith('/api') || req.path.startsWith('/admin') || req.path.startsWith('/auth') || req.path.startsWith('/history') || req.path.startsWith('/chat') || req.path === '/me';
 
-/* Honeypot anti-scraper: siapapun yang nyentuh endpoint ini auto-block */
+  // OPTIONS preflight
+  if (req.method === 'OPTIONS') {
+    if (isOriginAllowed(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,x-admin-token');
+      res.setHeader('Access-Control-Max-Age', '600');
+      return res.status(204).end();
+    }
+    return res.status(403).end();
+  }
+
+  if (origin && isOriginAllowed(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  } else if (origin && !isOriginAllowed(origin)) {
+    // Origin asing — tolak kalau bukan request publik health
+    if (isApi) {
+      blockIp(getClientIp(req), `bad origin: ${origin}`);
+      return res.status(403).json({ ok: false, error: 'Akses ditolak.' });
+    }
+  }
+
+  // Referer check untuk endpoint sensitif (kalau ada referer tapi bukan domain kita)
+  if (isApi && referer) {
+    try {
+      const refHost = new URL(referer).hostname;
+      const ok = ALLOWED_ORIGINS.some(o => new URL(o).hostname === refHost)
+        || ALLOWED_ORIGIN_PATTERNS.some(rx => rx.test(refHost));
+      if (!ok) {
+        blockIp(getClientIp(req), `bad referer: ${referer}`);
+        return res.status(403).json({ ok: false, error: 'Akses ditolak.' });
+      }
+    } catch {}
+  }
+  next();
+});
+
+/* =====================================================================
+   ANTI-SCRAPER / BOT DETECTION
+   ===================================================================== */
 const HONEYPOT_PATHS = [
-  '/api/key', '/apikey', '/api-key', '/api/keys', '/key',
-  '/.env', '/env', '/config', '/config.json', '/.git',
+  '/api/key', '/apikey', '/api-key', '/api/keys', '/key', '/keys',
+  '/.env', '/env', '/config', '/config.json', '/.git', '/.git/config',
   '/source', '/src', '/backend', '/server.js', '/index.js',
   '/admin/token', '/admin/key', '/api/admin', '/api/source',
   '/api/tools/netflix-token', '/nf-api-key', '/internal',
+  '/api/internal', '/api/config', '/api/env', '/backup',
+  '/db.json', '/database.json', '/dump', '/export',
+  '/api/export', '/api/debug', '/debug', '/metrics', '/status',
 ];
+const SUSPICIOUS_UA = /curl|wget|python|scrapy|bot|spider|headless|phantom|selenium|axios|postman|insomnia|go-http|java\/|libwww|httpclient|okhttp|node-fetch|undici|httpx|aiohttp|fetch\/|requests/i;
+
 app.use((req, res, next) => {
+  const ip = getClientIp(req);
   const p = req.path.toLowerCase();
-  const ua = String(req.headers['user-agent'] || '').toLowerCase();
-  const suspiciousUA = !ua || /curl|wget|python|scrapy|bot|spider|headless|phantom|selenium|axios|postman|insomnia|go-http|java\/|libwww|httpclient|okhttp|node-fetch|undici/i.test(ua);
+  const ua = String(req.headers['user-agent'] || '');
+  const uaLower = ua.toLowerCase();
+  const method = req.method;
+
+  // 1) Honeypot — akses langsung → block max
   if (HONEYPOT_PATHS.some((h) => p === h || p.startsWith(h + '/'))) {
-    blockIp(getClientIp(req), `honeypot ${p}`, BLOCK_STEPS.length - 1);
-    return res.status(403).json({ ok: false, error: 'Diblokir.' });
+    blockIp(ip, `honeypot ${p}`, BLOCK_STEPS.length - 1);
+    return res.status(403).json({ ok: false, error: 'Ditolak.' });
   }
-  // Path traversal / null byte attempt
-  if (p.includes('..') || p.includes('%2e%2e') || p.includes('%00')) {
-    blockIp(getClientIp(req), 'path traversal attempt', 1);
+
+  // 2) Path traversal / injection attempt
+  if (p.includes('..') || p.includes('%2e%2e') || p.includes('%00') || p.includes('\0')) {
+    blockIp(ip, `path traversal ${p}`, 2);
     return res.status(400).json({ ok: false, error: 'Bad request.' });
   }
-  // Scraper UA ke endpoint sensitif
-  if (suspiciousUA && (p.startsWith('/api/') || p.startsWith('/admin') || p.startsWith('/auth'))) {
-    blockIp(getClientIp(req), 'scraper UA: ' + ua.slice(0, 40), 0);
-    return res.status(403).json({ ok: false, error: 'Diblokir: terdeteksi bot/scraper.' });
+
+  // 3) UA kosong / mencurigakan ke endpoint sensitif
+  const isSensitive = p.startsWith('/api/') || p.startsWith('/admin') || p.startsWith('/auth') || p === '/me' || p === '/history' || p.startsWith('/chat');
+  if (isSensitive) {
+    if (!ua || uaLower.length < 10) {
+      blockIp(ip, 'missing/short UA', 1);
+      return res.status(403).json({ ok: false, error: 'Ditolak.' });
+    }
+    if (SUSPICIOUS_UA.test(ua)) {
+      blockIp(ip, `scraper UA: ${ua.slice(0, 40)}`, 1);
+      return res.status(403).json({ ok: false, error: 'Ditolak.' });
+    }
+    // Browser wajib kirim accept-language
+    if (!req.headers['accept-language']) {
+      blockIp(ip, 'missing accept-language', 0);
+      return res.status(403).json({ ok: false, error: 'Ditolak.' });
+    }
   }
+
+  // 4) Cek indikasi bypass langsung ke Render (harusnya lewat Cloudflare)
+  const host = String(req.headers.host || '');
+  const viaCF = !!req.headers['cf-connecting-ip'];
+  if (isSensitive && host.endsWith('.onrender.com') && !viaCF) {
+    // request langsung ke onrender tanpa lewat CF → block
+    blockIp(ip, `direct origin access ${host}`, 2);
+    return res.status(403).json({ ok: false, error: 'Ditolak.' });
+  }
+
+  // 5) Block method aneh ke endpoint sensitif
+  if (isSensitive && !['GET', 'POST', 'OPTIONS'].includes(method)) {
+    blockIp(ip, `weird method ${method}`, 1);
+    return res.status(405).json({ ok: false, error: 'Method not allowed.' });
+  }
+
   next();
 });
 
@@ -166,11 +283,27 @@ function saveDb() {
   } catch (e) { console.log('DB save fail:', e.message); }
 }
 
-function hashPass(p) { return crypto.createHash('sha256').update(String(p) + '::netflixpool').digest('hex'); }
+/* ===== PASSWORD HASH: scrypt + salt per user, fallback sha256 lama ===== */
+function hashPassLegacy(p) {
+  return crypto.createHash('sha256').update(String(p) + '::netflixpool').digest('hex');
+}
+function hashPassStrong(p, salt = crypto.randomBytes(16).toString('hex')) {
+  const derived = crypto.scryptSync(String(p), salt, 32).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+function verifyPass(p, stored) {
+  if (!stored) return false;
+  if (stored.startsWith('scrypt$')) {
+    const [, salt, hash] = stored.split('$');
+    const derived = crypto.scryptSync(String(p), salt, 32).toString('hex');
+    return crypto.timingSafeEqual(Buffer.from(derived, 'hex'), Buffer.from(hash, 'hex'));
+  }
+  // legacy sha256
+  return stored === hashPassLegacy(p);
+}
 
-/* Seed / enforce admin tunggal */
+/* ===== ADMIN TUNGGAL ===== */
 function ensureAdmin() {
-  // Hapus flag admin dari semua user yang bukan ADMIN_USER (mencegah admin lain)
   let changed = false;
   for (const u of db.users) {
     if (u.username !== ADMIN_USER && u.isAdmin) { u.isAdmin = false; changed = true; }
@@ -180,7 +313,7 @@ function ensureAdmin() {
   if (!admin) {
     admin = {
       username: ADMIN_USER,
-      pass: hashPass(ADMIN_PASS),
+      pass: hashPassStrong(ADMIN_PASS),
       createdAt: Date.now(),
       regIp: 'server',
       regDevice: 'server',
@@ -192,9 +325,10 @@ function ensureAdmin() {
     db.users.push(admin);
     changed = true;
   } else {
-    // Pastikan password admin sesuai env (kalau di-set) — sinkron
-    const want = hashPass(ADMIN_PASS);
-    if (admin.pass !== want) { admin.pass = want; changed = true; }
+    if (!admin.pass?.startsWith('scrypt$') || !verifyPass(ADMIN_PASS, admin.pass)) {
+      admin.pass = hashPassStrong(ADMIN_PASS);
+      changed = true;
+    }
     admin.isAdmin = true;
     admin.banUntil = 0;
   }
@@ -210,16 +344,29 @@ function deviceFingerprint(req) {
   return crypto.createHash('sha1').update([ua, lang, enc, plat].join('|')).digest('hex');
 }
 
+/* ===== SESSION dengan expiry ===== */
+function createSession(username) {
+  const token = crypto.randomBytes(32).toString('hex');
+  db.sessions[token] = { username, createdAt: Date.now(), expiresAt: Date.now() + SESSION_TTL_MS };
+  return token;
+}
 function authUser(req) {
   const auth = String(req.headers.authorization || '');
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
   if (!token) return null;
-  const username = db.sessions[token];
-  if (!username) return null;
+  const s = db.sessions[token];
+  if (!s) return null;
+  // backward compat: kalau string lama
+  const username = typeof s === 'string' ? s : s.username;
+  const expiresAt = typeof s === 'string' ? 0 : s.expiresAt;
+  if (expiresAt && Date.now() > expiresAt) {
+    delete db.sessions[token]; saveDb(); return null;
+  }
   const user = db.users.find((u) => u.username === username);
   if (!user) return null;
   return { user, token };
 }
+
 function isAdmin(req) {
   const t = String(req.headers['x-admin-token'] || '');
   if (t && t === ADMIN_TOKEN) return true;
@@ -241,6 +388,7 @@ function quotaInfo(user) {
   return { limit: 1, used: user.generateCount || 0, lastGenerateAt: user.lastGenerateAt || 0, nextAt: canGenerate ? 0 : nextAt, canGenerate, windowDays: 30 };
 }
 
+/* ===== UPSTREAM (server-only, tidak pernah diekspos) ===== */
 function extractToken(url) {
   if (!url) return '';
   const m = String(url).match(/nftoken=([^&]+)/i);
@@ -267,16 +415,16 @@ async function callOne(plan) {
   });
   const text = await res.text();
   let parsed;
-  try { parsed = JSON.parse(text); } catch { throw new Error('Upstream bukan JSON'); }
-  if (!res.ok || parsed?.status === false) throw new Error(parsed?.error || parsed?.message || 'Upstream HTTP ' + res.status);
+  try { parsed = JSON.parse(text); } catch { throw new Error('Upstream error'); }
+  if (!res.ok || parsed?.status === false) throw new Error('Upstream error');
   return normalizeOne(parsed, plan);
 }
 async function fetchMany(plan, count) {
   const n = Math.max(1, Math.min(Number(count) || 5, MAX_TOKENS));
-  const results = await Promise.all(Array.from({ length: n }, () => callOne(plan).catch((e) => ({ __error: e.message }))));
+  const results = await Promise.all(Array.from({ length: n }, () => callOne(plan).catch(() => null)));
   const ok = [], seen = new Set();
   for (const r of results) {
-    if (!r || r.__error || !r.url) continue;
+    if (!r || !r.url) continue;
     const k = r.token || r.url;
     if (seen.has(k)) continue;
     seen.add(k); ok.push(r);
@@ -287,13 +435,15 @@ async function fetchMany(plan, count) {
 /* =====================================================================
    ROUTES
    ===================================================================== */
-app.get('/', (_req, res) => res.json({ ok: true, service: 'API Token Netflix' }));
-app.get('/health', (_req, res) => res.json({ ok: true, port: PORT, uptime: process.uptime() }));
+app.get('/', (_req, res) => res.json({ ok: true }));
+app.get('/health', (_req, res) => res.json({ ok: true }));
 
-const authLimiter = makeLimiter(10, 10 * 60 * 1000, true);      // 10 req / 10m
-const tokenLimiter = makeLimiter(20, 60 * 1000, true);          // 20 req / min
-const chatLimiter = makeLimiter(30, 60 * 1000, false);          // 30 req / min
-const adminLimiter = makeLimiter(60, 60 * 1000, true);          // 60 req / min
+app.use(globalGuard);
+
+const authLimiter = makeLimiter(8, 10 * 60 * 1000, true);
+const tokenLimiter = makeLimiter(15, 60 * 1000, true);
+const chatLimiter = makeLimiter(25, 60 * 1000, false);
+const adminLimiter = makeLimiter(50, 60 * 1000, true);
 
 app.post('/auth/register', authLimiter, (req, res) => {
   const { username, password } = req.body || {};
@@ -307,20 +457,19 @@ app.post('/auth/register', authLimiter, (req, res) => {
   const ip = getClientIp(req);
   const device = deviceFingerprint(req);
   const ipAccounts = db.users.filter((u) => u.regIp === ip).length;
-  if (ipAccounts >= MAX_ACCOUNTS_PER_IP) return res.status(429).json({ ok: false, error: `Batas maksimal ${MAX_ACCOUNTS_PER_IP} akun per IP sudah tercapai.` });
+  if (ipAccounts >= MAX_ACCOUNTS_PER_IP) return res.status(429).json({ ok: false, error: `Batas maksimal ${MAX_ACCOUNTS_PER_IP} akun per IP.` });
   const deviceAccounts = db.users.filter((u) => u.regDevice === device).length;
-  if (deviceAccounts >= MAX_ACCOUNTS_PER_DEVICE) return res.status(429).json({ ok: false, error: `Batas maksimal ${MAX_ACCOUNTS_PER_DEVICE} akun per perangkat sudah tercapai.` });
+  if (deviceAccounts >= MAX_ACCOUNTS_PER_DEVICE) return res.status(429).json({ ok: false, error: `Batas maksimal ${MAX_ACCOUNTS_PER_DEVICE} akun per perangkat.` });
 
   const user = {
-    username: uname, pass: hashPass(password), createdAt: Date.now(),
+    username: uname, pass: hashPassStrong(password), createdAt: Date.now(),
     regIp: ip, regDevice: device, banUntil: 0, lastGenerateAt: 0, generateCount: 0,
-    isAdmin: false, // tidak ada admin selain ADMIN_USER
+    isAdmin: false,
   };
   db.users.push(user);
-  const token = crypto.randomBytes(24).toString('hex');
-  db.sessions[token] = uname;
+  const token = createSession(uname);
   saveDb();
-  res.json({ ok: true, user: { username: user.username, createdAt: user.createdAt, isAdmin: user.isAdmin }, token, ip, quota: quotaInfo(user) });
+  res.json({ ok: true, user: { username: user.username, createdAt: user.createdAt, isAdmin: user.isAdmin }, token, quota: quotaInfo(user) });
 });
 
 app.post('/auth/login', authLimiter, (req, res) => {
@@ -328,10 +477,17 @@ app.post('/auth/login', authLimiter, (req, res) => {
   if (!username || !password) return res.status(400).json({ ok: false, error: 'username & password wajib' });
   const uname = String(username).trim().toLowerCase();
   const user = db.users.find((u) => u.username === uname);
-  if (!user || user.pass !== hashPass(password)) return res.status(401).json({ ok: false, error: 'username atau password salah' });
+  if (!user || !verifyPass(password, user.pass)) {
+    // brute-force detection: catat percobaan gagal
+    recordOffense(getClientIp(req), `failed login: ${uname}`);
+    return res.status(401).json({ ok: false, error: 'username atau password salah' });
+  }
   if (userBanned(user)) return res.status(403).json({ ok: false, error: 'akun dibanned', banUntil: user.banUntil });
-  const token = crypto.randomBytes(24).toString('hex');
-  db.sessions[token] = uname;
+  // upgrade hash lama ke scrypt
+  if (user.pass && !user.pass.startsWith('scrypt$')) {
+    user.pass = hashPassStrong(password);
+  }
+  const token = createSession(uname);
   saveDb();
   res.json({ ok: true, user: { username: user.username, createdAt: user.createdAt, isAdmin: user.isAdmin }, token, quota: quotaInfo(user) });
 });
@@ -340,7 +496,7 @@ app.get('/me', (req, res) => {
   const au = authUser(req);
   if (!au) return res.status(401).json({ ok: false, error: 'belum login' });
   if (userBanned(au.user)) return res.status(403).json({ ok: false, error: 'akun dibanned', banUntil: au.user.banUntil });
-  res.json({ ok: true, user: { username: au.user.username, createdAt: au.user.createdAt, isAdmin: au.user.isAdmin }, quota: quotaInfo(au.user), ip: getClientIp(req) });
+  res.json({ ok: true, user: { username: au.user.username, createdAt: au.user.createdAt, isAdmin: au.user.isAdmin }, quota: quotaInfo(au.user) });
 });
 
 app.post('/auth/logout', (req, res) => {
@@ -357,7 +513,7 @@ app.get('/api/netflix/tokens', tokenLimiter, async (req, res) => {
   }
   if (userBanned(au.user)) return res.status(403).json({ ok: false, error: 'akun dibanned', banUntil: au.user.banUntil });
   const plan = String(req.query.plan || '').toLowerCase();
-  if (!PLANS.includes(plan)) return res.status(400).json({ ok: false, error: 'plan harus basic|standard|premium' });
+  if (!PLANS.includes(plan)) return res.status(400).json({ ok: false, error: 'plan tidak valid' });
   const q = quotaInfo(au.user);
   if (!au.user.isAdmin && !q.canGenerate) return res.status(429).json({ ok: false, error: 'Kuota generate 1x per bulan sudah habis.', quota: q });
 
@@ -372,12 +528,15 @@ app.get('/api/netflix/tokens', tokenLimiter, async (req, res) => {
     db.history.push({
       ts: Date.now(), username: au.user.username, plan, count: items.length, ip,
       device: deviceFingerprint(req),
-      tokens: items.map((t) => t.url), // simpan link untuk export history
+      tokens: items.map((t) => t.url),
       kind: 'generate',
     });
     saveDb();
     res.json({ ok: true, plan, count: items.length, items, quota: quotaInfo(au.user) });
-  } catch (e) { res.status(502).json({ ok: false, error: e.message }); }
+  } catch (e) {
+    console.log('[upstream error]', e.message);
+    res.status(502).json({ ok: false, error: 'Gagal mengambil token. Coba lagi.' });
+  }
 });
 
 app.get('/history', (req, res) => {
@@ -428,7 +587,7 @@ app.get('/admin/users', adminLimiter, (req, res) => {
     banUntil: u.banUntil, banned: userBanned(u), lastGenerateAt: u.lastGenerateAt,
     generateCount: u.generateCount, isAdmin: u.isAdmin && u.username === ADMIN_USER,
   }));
-  res.json({ ok: true, count: users.length, users }); // adminToken TIDAK dibocorkan
+  res.json({ ok: true, count: users.length, users });
 });
 
 app.get('/admin/history', adminLimiter, (req, res) => {
@@ -459,10 +618,9 @@ app.post('/admin/unban', adminLimiter, (req, res) => {
   res.json({ ok: true, username: user.username });
 });
 
-/* 404 fallback */
+/* 404 fallback — banyak 404 dari IP sama → block */
 app.use((req, res) => {
   const ip = getClientIp(req);
-  // banyak 404 dari IP yang sama -> auto block
   recordOffense(ip, '404 ' + req.path);
   res.status(404).json({ ok: false, error: 'not found' });
 });
@@ -471,6 +629,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`✅ Netflix Token API running on port ${PORT}`);
   console.log(`👑 Admin tunggal: ${ADMIN_USER}`);
   console.log(`🔐 Admin token: ${ADMIN_TOKEN}`);
+  console.log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`);
 });
 server.headersTimeout = 20_000;
 server.requestTimeout = 30_000;
